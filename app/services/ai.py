@@ -1,6 +1,8 @@
 import logging
-import time
 import os
+import time
+from pathlib import Path
+
 from app.audio.recorder import AudioRecorder
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
@@ -10,10 +12,11 @@ from app.schemas.pipeline import PipelineResult
 
 logger = logging.getLogger(__name__)
 
+
 class AIService:
     """
-    The main orchestrator for the Emotion Guardian AI pipeline.
-    It encapsulates Recorder, VAD, Whisper, Emotion Engine, and Gemini.
+    Facade orchestrating the full Emotion Guardian AI pipeline:
+    AudioRecorder → VoiceActivityDetector → WhisperService → EmotionEngine → GeminiService
     """
 
     def __init__(
@@ -22,10 +25,11 @@ class AIService:
         vad: VoiceActivityDetector,
         whisper: WhisperService,
         emotion_engine: BaseEmotionEngine,
-        gemini: GeminiService
-    ):
+        gemini: GeminiService,
+    ) -> None:
         """
-        Initializes the AIService using Dependency Injection.
+        Initializes the AIService via dependency injection.
+        No component is constructed here — callers supply concrete instances.
         """
         self.recorder = recorder
         self.vad = vad
@@ -33,82 +37,94 @@ class AIService:
         self.emotion_engine = emotion_engine
         self.gemini = gemini
 
-    def process_interaction(self, duration: int = 5, temp_audio_path: str = "temp_interaction.wav") -> PipelineResult:
+    def process_interaction(
+        self,
+        duration: int = 5,
+        temp_audio_path: str | Path = "temp_interaction.wav",
+    ) -> PipelineResult:
         """
-        Executes the full AI pipeline:
-        1. Record audio
-        2. Detect speech (short-circuit if silent)
-        3. Transcribe audio
-        4. Detect emotion
-        5. Generate AI response
-        
+        Executes the full AI pipeline end-to-end.
+
+        Steps:
+            1. Record audio from the microphone.
+            2. Detect speech (short-circuits and returns early if silent).
+            3. Transcribe audio (short-circuits if empty transcript).
+            4. Detect emotion level.
+            5. Generate a calming LLM response.
+
+        The temporary audio file is always deleted after the pipeline finishes,
+        regardless of success or early-exit.
+
         Args:
             duration (int): Duration of the recording in seconds.
-            temp_audio_path (str): File path to save the temporary audio block.
-            
+            temp_audio_path (str | Path): Path for the temporary WAV file.
+
         Returns:
-            PipelineResult: The unified result containing transcript, emotion, and response.
+            PipelineResult: Unified result with transcript, emotion, and AI response.
+
+        Raises:
+            Any exception raised by the underlying services is propagated.
         """
+        temp_audio_path = Path(temp_audio_path)
         start_time = time.time()
         logger.info(f"Starting AI pipeline interaction (duration: {duration}s)")
-        
+
         try:
             # Step 1: Record
             audio_path = self.recorder.record(duration=duration, output_path=temp_audio_path)
-            
-            # Step 2: VAD
+
+            # Step 2: VAD — short-circuit on silence
             vad_result = self.vad.detect(audio_path)
-            
             if not vad_result["speech_detected"]:
-                logger.info("Pipeline aborted: No speech detected.")
+                logger.info("Pipeline short-circuited: no speech detected.")
                 return PipelineResult(
                     speech_detected=False,
-                    processing_time=time.time() - start_time
+                    processing_time=time.time() - start_time,
                 )
-            
-            # Step 3: Whisper
+
+            # Step 3: Whisper — short-circuit on empty transcript
             transcript_result = self.whisper.transcribe(audio_path)
             transcript_text = transcript_result.text
-            
-            # Short-circuit if Whisper returns empty string despite VAD triggering
             if not transcript_text:
-                logger.info("Pipeline aborted: Whisper transcribed empty text.")
+                logger.info("Pipeline short-circuited: empty transcript after VAD.")
                 return PipelineResult(
                     speech_detected=True,
                     transcript="",
-                    processing_time=time.time() - start_time
+                    processing_time=time.time() - start_time,
                 )
-                
+
             # Step 4: Emotion Engine
             emotion_result = self.emotion_engine.analyze(
-                audio_path=audio_path, 
-                transcript=transcript_text, 
-                duration=float(duration)
+                audio_path=audio_path,
+                transcript=transcript_text,
+                duration=float(duration),
             )
-            
+
             # Step 5: Gemini LLM
             llm_result = self.gemini.chat(
                 transcript=transcript_text,
                 emotion=emotion_result.emotion,
-                level=emotion_result.level
+                level=emotion_result.level,
             )
-            
+
             total_time = time.time() - start_time
             logger.info(f"Pipeline completed successfully in {total_time:.2f}s")
-            
-            # Cleanup temp file
-            if os.path.exists(temp_audio_path):
-                os.remove(temp_audio_path)
-            
+
             return PipelineResult(
                 speech_detected=True,
                 transcript=transcript_text,
                 emotion=emotion_result.emotion,
                 anger_level=emotion_result.level,
                 ai_response=llm_result.response,
-                processing_time=total_time
+                processing_time=total_time,
             )
-            
+
         except Exception as e:
             logger.error(f"Pipeline execution failed: {e}")
             raise
+
+        finally:
+            # Always clean up the temp file, regardless of success or failure
+            if temp_audio_path.exists():
+                temp_audio_path.unlink()
+                logger.debug(f"Temporary audio file removed: {temp_audio_path}")

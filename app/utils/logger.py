@@ -1,20 +1,17 @@
 import logging
-import os
+from app.core.config import get_settings
 
-def setup_logger(name: str) -> logging.Logger:
-    logger = logging.getLogger(name)
-    log_level_str = os.getenv("LOG_LEVEL", "INFO").upper()
-    log_level = getattr(logging, log_level_str, logging.INFO)
-    
-    logger.setLevel(log_level)
-    
-    if not logger.handlers:
-        console_handler = logging.StreamHandler()
-        console_handler.setLevel(log_level)
-        
-        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-        console_handler.setFormatter(formatter)
-        
-        logger.addHandler(console_handler)
-        
-    return logger
+
+def setup_logging() -> None:
+    """
+    Configures the root logger once at application startup.
+    All child loggers (logging.getLogger(__name__)) inherit this configuration.
+    """
+    settings = get_settings()
+    log_level = getattr(logging, settings.log_level.upper(), logging.INFO)
+
+    logging.basicConfig(
+        level=log_level,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        handlers=[logging.StreamHandler()],
+    )

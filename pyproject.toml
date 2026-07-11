@@ -1,7 +1,7 @@
 [project]
 name = "ai-companion"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI-powered IoT assistant to regulate anger in real time"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,8 +13,6 @@ dependencies = [
     "numpy>=2.5.1",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.2",
-    "pytest>=9.1.1",
-    "pytest-mock>=3.15.1",
     "python-dotenv>=1.2.2",
     "sounddevice>=0.5.5",
     "soundfile>=0.14.0",
@@ -23,3 +21,12 @@ dependencies = [
     "torchaudio>=2.11.0",
     "uvicorn>=0.51.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-mock>=3.15.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

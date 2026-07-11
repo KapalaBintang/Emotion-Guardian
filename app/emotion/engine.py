@@ -1,89 +1,103 @@
 import logging
-import soundfile as sf
-import numpy as np
 import string
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
 from app.emotion.base import BaseEmotionEngine
-from app.schemas.emotion import EmotionResult
 from app.emotion.exceptions import EmotionDetectionError
+from app.schemas.emotion import EmotionResult
 
 logger = logging.getLogger(__name__)
+
 
 class HeuristicEmotionEngine(BaseEmotionEngine):
     """
     A deterministic Emotion Engine calculating anger levels based on:
-    - Keywords
-    - Punctuation
-    - Speaking Speed
-    - Audio Volume
+    - Audio volume (RMS amplitude)
+    - Speaking speed (Words Per Minute)
+    - Punctuation and casing (exclamations, all-caps words)
+    - Keyword analysis (predefined anger lexicon)
     """
 
-    def __init__(self):
-        self.angry_keywords = {"hate", "stupid", "angry", "furious", "annoying", "fuck", "shit", "damn", "idiot", "mad"}
-        self.weights = {
+    def __init__(self) -> None:
+        self.angry_keywords: frozenset[str] = frozenset(
+            {"hate", "stupid", "angry", "furious", "annoying", "fuck", "shit", "damn", "idiot", "mad"}
+        )
+        self.weights: dict[str, float] = {
             "volume": 0.35,
             "keywords": 0.35,
             "punctuation": 0.15,
-            "speed": 0.15
+            "speed": 0.15,
         }
 
-    def _analyze_volume(self, audio_path: str) -> float:
+    def _analyze_volume(self, audio_path: Path) -> float:
         """Returns a score from 0.0 to 1.0 based on RMS volume."""
         try:
-            data, samplerate = sf.read(audio_path)
+            data, _ = sf.read(str(audio_path))
             if len(data) == 0:
                 return 0.0
-            
-            # If stereo, average the channels
+
             if len(data.shape) > 1:
                 data = np.mean(data, axis=1)
-                
-            rms = np.sqrt(np.mean(data**2))
-            # Normalize: typical voice RMS might be around 0.05 - 0.2
-            # We cap at 0.3 for mapping
-            normalized = min(rms / 0.3, 1.0)
-            return normalized
+
+            rms = float(np.sqrt(np.mean(data**2)))
+            # Normalize: typical voice RMS 0.05–0.2, cap at 0.3
+            return min(rms / 0.3, 1.0)
         except Exception as e:
-            logger.warning(f"Failed to analyze volume: {e}")
+            logger.warning(f"Failed to analyze volume from {audio_path}: {e}")
             return 0.0
 
     def _analyze_speed(self, transcript: str, duration: float) -> float:
         """Returns a score from 0.0 to 1.0 based on Words Per Minute."""
-        if duration <= 0:
+        if duration <= 0 or not transcript:
             return 0.0
-        words = transcript.split()
-        wpm = (len(words) / duration) * 60
-        # Average speaking speed is ~150 WPM. > 200 is fast.
-        normalized = min(max((wpm - 150) / 100.0, 0.0), 1.0)
-        return normalized
+        wpm = (len(transcript.split()) / duration) * 60
+        # Average ~150 WPM; >200 WPM is elevated
+        return min(max((wpm - 150) / 100.0, 0.0), 1.0)
 
     def _analyze_punctuation(self, transcript: str) -> float:
         """Returns a score from 0.0 to 1.0 based on aggressive punctuation and casing."""
         if not transcript:
             return 0.0
-        
+
         words = transcript.split()
         if not words:
             return 0.0
-            
+
         exclamation_count = transcript.count("!")
-        upper_words = sum(1 for w in words if w.isupper() and len(w.strip(string.punctuation)) > 1)
-        
-        # Max out score if there are >2 exclamations or >2 upper words
-        score = (exclamation_count * 0.3) + (upper_words * 0.3)
-        return min(score, 1.0)
+        upper_words = sum(
+            1 for w in words if w.isupper() and len(w.strip(string.punctuation)) > 1
+        )
+
+        return min((exclamation_count * 0.3) + (upper_words * 0.3), 1.0)
 
     def _analyze_keywords(self, transcript: str) -> float:
-        """Returns a score from 0.0 to 1.0 based on angry keywords."""
+        """Returns a score from 0.0 to 1.0 based on angry keyword matches."""
         if not transcript:
             return 0.0
-            
-        words = set(w.strip(string.punctuation).lower() for w in transcript.split())
-        matches = len(self.angry_keywords.intersection(words))
-        
-        # Max out at 2 angry keywords
+
+        words = {w.strip(string.punctuation).lower() for w in transcript.split()}
+        matches = len(self.angry_keywords & words)
         return min(matches * 0.5, 1.0)
 
-    def analyze(self, audio_path: str, transcript: str, duration: float) -> EmotionResult:
+    def analyze(self, audio_path: str | Path, transcript: str, duration: float) -> EmotionResult:
+        """
+        Analyzes audio and text to determine the emotion and anger level.
+
+        Args:
+            audio_path (str | Path): Path to the WAV audio file.
+            transcript (str): Transcribed text from the audio.
+            duration (float): Duration of the audio in seconds.
+
+        Returns:
+            EmotionResult: Structured result of the emotion analysis.
+
+        Raises:
+            EmotionDetectionError: If analysis fails.
+        """
+        audio_path = Path(audio_path)
         try:
             vol_score = self._analyze_volume(audio_path)
             speed_score = self._analyze_speed(transcript, duration)
@@ -91,33 +105,33 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
             kw_score = self._analyze_keywords(transcript)
 
             final_score = (
-                (vol_score * self.weights["volume"]) +
-                (kw_score * self.weights["keywords"]) +
-                (punct_score * self.weights["punctuation"]) +
-                (speed_score * self.weights["speed"])
+                vol_score * self.weights["volume"]
+                + kw_score * self.weights["keywords"]
+                + punct_score * self.weights["punctuation"]
+                + speed_score * self.weights["speed"]
             )
 
-            # Map to discrete level 1-5
             level = max(1, min(5, int(round(final_score * 4)) + 1))
-            
-            # Confidence heuristics based on length
-            confidence = min((duration / 3.0), 1.0) * 0.9 # Max base confidence 0.9 if >=3s audio
-            if final_score > 0.6:
-                confidence += 0.1 # High activation implies clearer signal
 
-            confidence = min(max(confidence, 0.1), 1.0)
-            
+            # Confidence scales with audio duration; max base 0.9 at >=3s
+            confidence = min(duration / 3.0, 1.0) * 0.9
+            if final_score > 0.6:
+                confidence = min(confidence + 0.1, 1.0)
+            confidence = max(confidence, 0.1)
+
             emotion = "anger" if level >= 3 else "neutral"
 
-            logger.info(f"Emotion Analysis: Volume={vol_score:.2f}, Speed={speed_score:.2f}, Punct={punct_score:.2f}, KW={kw_score:.2f}")
-            logger.info(f"Final Score: {final_score:.2f}, Level: {level}, Emotion: {emotion}, Confidence: {confidence:.2f}")
-
-            return EmotionResult(
-                emotion=emotion,
-                confidence=confidence,
-                level=level
+            logger.info(
+                f"Emotion scores — Volume: {vol_score:.2f}, Speed: {speed_score:.2f}, "
+                f"Punct: {punct_score:.2f}, Keywords: {kw_score:.2f}"
             )
+            logger.info(
+                f"Emotion result — Score: {final_score:.2f}, Level: {level}, "
+                f"Emotion: {emotion}, Confidence: {confidence:.2f}"
+            )
+
+            return EmotionResult(emotion=emotion, confidence=confidence, level=level)
 
         except Exception as e:
             logger.error(f"Emotion analysis failed: {e}")
-            raise EmotionDetectionError(f"Emotion analysis failed: {str(e)}") from e
+            raise EmotionDetectionError(f"Emotion analysis failed: {e}") from e

@@ -1,80 +1,83 @@
-import os
 import logging
 import time
+from pathlib import Path
+
 from faster_whisper import WhisperModel
+
 from app.audio.exceptions import WhisperError
+from app.core.config import get_settings
 from app.schemas.audio import TranscriptionResult
 
 logger = logging.getLogger(__name__)
 
+
 class WhisperService:
     """
     Handles speech-to-text transcription using the faster-whisper library.
+    The model is lazy-loaded on the first transcription request.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
-        Initializes the WhisperService.
-        The model is lazy-loaded upon the first transcription request.
+        Initializes the WhisperService. Model is not loaded until first use.
         """
-        self.model = None
-        self.model_name = os.getenv("WHISPER_MODEL", "base")
-        self.device = "auto"
-        self.compute_type = "default"
+        settings = get_settings()
+        self._model: WhisperModel | None = None
+        self.model_name: str = settings.whisper_model
+        self.device: str = settings.whisper_device
+        self.compute_type: str = settings.whisper_compute_type
 
-    def _load_model(self):
-        """
-        Loads the faster-whisper model if not already loaded.
-        """
-        if self.model is None:
+    @property
+    def model(self) -> WhisperModel:
+        """Lazy-loads and returns the Whisper model, caching it after first load."""
+        if self._model is None:
             try:
                 logger.info(f"Loading Whisper model '{self.model_name}'...")
-                self.model = WhisperModel(
-                    self.model_name, 
-                    device=self.device, 
-                    compute_type=self.compute_type
+                self._model = WhisperModel(
+                    self.model_name,
+                    device=self.device,
+                    compute_type=self.compute_type,
                 )
                 logger.info("Whisper model loaded successfully.")
             except Exception as e:
                 logger.error(f"Failed to load Whisper model: {e}")
-                raise WhisperError(f"Failed to load Whisper model: {str(e)}") from e
+                raise WhisperError(f"Failed to load Whisper model: {e}") from e
+        return self._model
 
-    def transcribe(self, audio_path: str) -> TranscriptionResult:
+    def transcribe(self, audio_path: str | Path) -> TranscriptionResult:
         """
         Transcribes the given audio file into text.
 
         Args:
-            audio_path (str): Path to the WAV audio file.
+            audio_path (str | Path): Path to the WAV audio file.
 
         Returns:
-            TranscriptionResult: Structured result containing the transcript and metadata.
+            TranscriptionResult: Structured result with transcript and metadata.
 
         Raises:
             WhisperError: If transcription fails.
         """
-        self._load_model()
-        
+        audio_path = Path(audio_path)
         try:
             logger.info(f"Transcribing audio: {audio_path}")
             start_time = time.time()
-            
-            segments, info = self.model.transcribe(audio_path, beam_size=5)
-            
-            # segments is a generator, so we must iterate to actually perform transcription
-            text_segments = []
-            for segment in segments:
-                text_segments.append(segment.text.strip())
-            
-            full_text = " ".join(text_segments).strip()
+
+            segments, info = self.model.transcribe(str(audio_path), beam_size=5)
+
+            # segments is a generator — must iterate to perform transcription
+            full_text = " ".join(seg.text.strip() for seg in segments).strip()
             processing_time = time.time() - start_time
-            
-            logger.info(f"Transcription completed in {processing_time:.2f}s. Language: {info.language}")
-            
+
+            logger.info(
+                f"Transcription completed in {processing_time:.2f}s. "
+                f"Language: {info.language}"
+            )
+
             return TranscriptionResult(
                 text=full_text,
                 language=info.language,
-                processing_time=processing_time
+                processing_time=processing_time,
             )
         except Exception as e:
             logger.error(f"Failed to transcribe audio {audio_path}: {e}")
-            raise WhisperError(f"Transcription failed: {str(e)}") from e
+            raise WhisperError(f"Transcription failed: {e}") from e

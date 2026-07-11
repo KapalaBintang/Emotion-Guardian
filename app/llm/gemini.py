@@ -1,63 +1,91 @@
-import os
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.prompts import SystemMessagePromptTemplate, ChatPromptTemplate
-from tenacity import retry, wait_exponential, stop_after_attempt, retry_if_exception_type
-from app.schemas.llm import LLMResponse
-from app.prompts.emotion import EMOTION_GUARDIAN_SYSTEM_PROMPT
-from app.llm.exceptions import LLMError, LLMRateLimitError
 import logging
+
+from langchain_core.prompts import ChatPromptTemplate, SystemMessagePromptTemplate
+from langchain_google_genai import ChatGoogleGenerativeAI
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
+
+from app.core.config import get_settings
+from app.llm.exceptions import LLMError, LLMRateLimitError
+from app.prompts.emotion import EMOTION_GUARDIAN_SYSTEM_PROMPT
+from app.schemas.llm import LLMResponse
 
 logger = logging.getLogger(__name__)
 
+
 class GeminiService:
-    def __init__(self, api_key: str = None):
-        self.api_key = api_key or os.getenv("GOOGLE_API_KEY")
-        if not self.api_key:
-            raise ValueError("GOOGLE_API_KEY is not set.")
-            
-        self.llm = ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash",
-            google_api_key=self.api_key,
-            temperature=0.7,
-            max_tokens=100
+    """
+    Service for generating calming responses via the Gemini LLM.
+    Wraps a LangChain pipeline with tenacity retry logic.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initializes the GeminiService from application settings.
+
+        Raises:
+            ValueError: If GOOGLE_API_KEY is not configured.
+        """
+        settings = get_settings()
+
+        self._llm = ChatGoogleGenerativeAI(
+            model=settings.gemini_model,
+            google_api_key=settings.google_api_key,
+            temperature=settings.gemini_temperature,
+            max_tokens=settings.gemini_max_tokens,
         )
-        
-        self.prompt = ChatPromptTemplate.from_messages([
+
+        self._prompt = ChatPromptTemplate.from_messages([
             SystemMessagePromptTemplate.from_template(EMOTION_GUARDIAN_SYSTEM_PROMPT),
-            ("human", "User Transcript: {transcript}\nDetected Emotion: {emotion}\nAnger Level: {level}")
+            ("human", "User Transcript: {transcript}\nDetected Emotion: {emotion}\nAnger Level: {level}"),
         ])
-        
-        self.chain = self.prompt | self.llm
+
+        self._chain = self._prompt | self._llm
 
     @retry(
         wait=wait_exponential(multiplier=1, min=2, max=10),
         stop=stop_after_attempt(3),
-        retry=retry_if_exception_type(Exception),
-        reraise=True
+        # Only retry on transient errors — NOT on rate limit violations
+        retry=retry_if_not_exception_type(LLMRateLimitError),
+        reraise=True,
     )
     def chat(self, transcript: str, emotion: str, level: int) -> LLMResponse:
+        """
+        Sends the interaction context to Gemini and returns a structured response.
+
+        Args:
+            transcript (str): The user's transcribed speech.
+            emotion (str): The detected emotion label.
+            level (int): The anger level (1–5).
+
+        Returns:
+            LLMResponse: Structured response with text and token usage.
+
+        Raises:
+            LLMRateLimitError: If the Gemini API rate limit is exceeded.
+            LLMError: If any other LLM-related error occurs.
+        """
         try:
-            logger.info(f"Generating LLM response for Emotion={emotion}, Level={level}")
-            
-            response = self.chain.invoke({
+            logger.info(f"Generating LLM response — Emotion: {emotion}, Level: {level}")
+
+            response = self._chain.invoke({
                 "transcript": transcript,
                 "emotion": emotion,
-                "level": level
+                "level": level,
             })
-            
-            prompt_tokens = response.response_metadata.get('token_usage', {}).get('prompt_tokens')
-            completion_tokens = response.response_metadata.get('token_usage', {}).get('completion_tokens')
-            
+
+            token_usage = response.response_metadata.get("token_usage", {})
+
             logger.info("LLM response generated successfully.")
             return LLMResponse(
                 response=response.content.strip(),
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens
+                prompt_tokens=token_usage.get("prompt_tokens"),
+                completion_tokens=token_usage.get("completion_tokens"),
             )
+
         except Exception as e:
             err_str = str(e).lower()
             if "429" in err_str or "quota" in err_str or "resource exhausted" in err_str:
                 logger.error(f"Rate limit exceeded: {e}")
                 raise LLMRateLimitError("Rate limit exceeded for Gemini API.") from e
-            logger.error(f"LLM Error: {e}")
+            logger.error(f"LLM error: {e}")
             raise LLMError(f"Failed to generate response: {e}") from e

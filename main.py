@@ -1,69 +1,81 @@
-import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from dotenv import load_dotenv
-from app.utils.logger import setup_logger
-
-load_dotenv()
-logger = setup_logger(__name__)
 
 from app.api.routes import health, interaction
-from app.llm.exceptions import LLMRateLimitError, LLMError
 from app.audio.exceptions import AudioError
 from app.emotion.exceptions import EmotionDetectionError
+from app.llm.exceptions import LLMError, LLMRateLimitError
 from app.schemas.api import ErrorResponse
+from app.utils.logger import setup_logging
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Configure logging and run startup tasks before accepting requests."""
+    setup_logging()
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info("Starting Emotion Guardian API")
+    yield
+    logger.info("Shutting down Emotion Guardian API")
+
 
 app = FastAPI(
     title="Emotion Guardian API",
     description="AI-powered IoT assistant to regulate anger in real time",
-    version="0.1.0"
+    version="0.1.0",
+    lifespan=lifespan,
 )
 
-# Exception Handlers
-@app.exception_handler(LLMRateLimitError)
-async def llm_rate_limit_handler(request: Request, exc: LLMRateLimitError):
-    logger.error(f"Rate Limit Error: {exc}")
+
+# ── Exception Handlers ────────────────────────────────────────────────────────
+
+def _error_response(status_code: int, message: str) -> JSONResponse:
+    """Builds a standardised JSON error response."""
     return JSONResponse(
-        status_code=503,
-        content=ErrorResponse(detail=str(exc)).model_dump()
+        status_code=status_code,
+        content=ErrorResponse(detail=message).model_dump(),
     )
+
+
+@app.exception_handler(LLMRateLimitError)
+async def llm_rate_limit_handler(request: Request, exc: LLMRateLimitError) -> JSONResponse:
+    import logging
+    logging.getLogger(__name__).error(f"Rate limit error: {exc}")
+    return _error_response(503, str(exc))
+
 
 @app.exception_handler(LLMError)
-async def llm_error_handler(request: Request, exc: LLMError):
-    logger.error(f"LLM Error: {exc}")
-    return JSONResponse(
-        status_code=500,
-        content=ErrorResponse(detail=str(exc)).model_dump()
-    )
+async def llm_error_handler(request: Request, exc: LLMError) -> JSONResponse:
+    import logging
+    logging.getLogger(__name__).error(f"LLM error: {exc}")
+    return _error_response(500, str(exc))
+
 
 @app.exception_handler(AudioError)
-async def audio_error_handler(request: Request, exc: AudioError):
-    logger.error(f"Audio Error: {exc}")
-    return JSONResponse(
-        status_code=500,
-        content=ErrorResponse(detail=str(exc)).model_dump()
-    )
+async def audio_error_handler(request: Request, exc: AudioError) -> JSONResponse:
+    import logging
+    logging.getLogger(__name__).error(f"Audio error: {exc}")
+    return _error_response(500, str(exc))
+
 
 @app.exception_handler(EmotionDetectionError)
-async def emotion_error_handler(request: Request, exc: EmotionDetectionError):
-    logger.error(f"Emotion Engine Error: {exc}")
-    return JSONResponse(
-        status_code=500,
-        content=ErrorResponse(detail=str(exc)).model_dump()
-    )
+async def emotion_error_handler(request: Request, exc: EmotionDetectionError) -> JSONResponse:
+    import logging
+    logging.getLogger(__name__).error(f"Emotion engine error: {exc}")
+    return _error_response(500, str(exc))
+
 
 @app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled Exception: {exc}")
-    return JSONResponse(
-        status_code=500,
-        content=ErrorResponse(detail="Internal server error.").model_dump()
-    )
+async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    import logging
+    logging.getLogger(__name__).error(f"Unhandled exception: {exc}", exc_info=True)
+    return _error_response(500, "Internal server error.")
 
-# Routers
+
+# ── Routers ───────────────────────────────────────────────────────────────────
+
 app.include_router(health.router, tags=["Health"])
 app.include_router(interaction.router, prefix="/api/v1", tags=["Interaction"])
-
-@app.on_event("startup")
-async def startup_event():
-    logger.info("Starting Emotion Guardian API")
