@@ -16,8 +16,10 @@ from tenacity import (
 )
 
 from app.core.config import get_settings
+from app.llm.base import LLMProvider
 from app.llm.exceptions import LLMError, LLMRateLimitError
 from app.prompts.emotion import EMOTION_GUARDIAN_SYSTEM_PROMPT
+from app.schemas.decision import DecisionResult
 from app.schemas.llm import LLMResponse
 
 logger = logging.getLogger(__name__)
@@ -40,7 +42,7 @@ def _is_non_retryable(exc: BaseException) -> bool:
     )
 
 
-class OpenRouterService:
+class OpenRouterService(LLMProvider):
     """
     LLM provider that routes requests through OpenRouter's API.
 
@@ -75,7 +77,7 @@ class OpenRouterService:
 
         self._prompt = ChatPromptTemplate.from_messages([
             SystemMessagePromptTemplate.from_template(EMOTION_GUARDIAN_SYSTEM_PROMPT),
-            ("human", "User Transcript: {transcript}\nDetected Emotion: {emotion}\nAnger Level: {level}"),
+            ("human", "User Transcript: {transcript}\nDetected Emotion: {emotion}\nAnger Level: {level}\nDecision Context: {decision}"),
         ])
 
         self._chain = self._prompt | self._llm
@@ -88,7 +90,9 @@ class OpenRouterService:
         retry=retry_if_not_exception_type((LLMRateLimitError, LLMError)),
         reraise=True,
     )
-    def chat(self, transcript: str, emotion: str, level: int) -> LLMResponse:
+    def chat(
+        self, transcript: str, emotion: str, level: int, decision: DecisionResult | None = None
+    ) -> LLMResponse:
         """
         Sends the interaction context to OpenRouter and returns a structured response.
 
@@ -96,6 +100,7 @@ class OpenRouterService:
             transcript (str): The user's transcribed speech.
             emotion (str): The detected emotion label.
             level (int): The anger level (1–5).
+            decision (DecisionResult | None): Optional decision context to enforce warnings.
 
         Returns:
             LLMResponse: Structured response with text and token usage.
@@ -106,11 +111,16 @@ class OpenRouterService:
         """
         try:
             logger.info(f"Generating LLM response — Emotion: {emotion}, Level: {level}")
+            
+            decision_text = "None"
+            if decision:
+                decision_text = f"Warning Level {decision.warning_level}. Action: {decision.punishment_type}."
 
             response = self._chain.invoke({
                 "transcript": transcript,
                 "emotion": emotion,
                 "level": level,
+                "decision": decision_text
             })
 
             token_usage = response.response_metadata.get("token_usage", {})

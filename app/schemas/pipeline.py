@@ -1,4 +1,6 @@
+from typing import Any
 from pydantic import BaseModel
+from app.schemas.decision import DecisionResult
 
 
 class PipelineResult(BaseModel):
@@ -9,4 +11,5 @@ class PipelineResult(BaseModel):
     emotion: str | None = None
     anger_level: int | None = None
     ai_response: str | None = None
+    decision: DecisionResult | None = None
     processing_time: float

@@ -131,4 +131,5 @@ class TestOpenRouterService:
             "transcript": "transcript text",
             "emotion": "neutral",
             "level": 2,
+            "decision": "None"
         })

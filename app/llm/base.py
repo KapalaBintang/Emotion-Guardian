@@ -7,6 +7,7 @@ satisfies this protocol and can be injected into AIService without changes.
 from typing import Protocol, runtime_checkable
 
 from app.schemas.llm import LLMResponse
+from app.schemas.decision import DecisionResult
 
 
 @runtime_checkable
@@ -24,6 +25,7 @@ class LLMProvider(Protocol):
         transcript: str,
         emotion: str,
         level: int,
+        decision: DecisionResult | None = None,
     ) -> LLMResponse:
         """
         Generates a calming response given the user's context.
@@ -32,6 +34,7 @@ class LLMProvider(Protocol):
             transcript (str): The user's transcribed speech.
             emotion (str): Detected emotion label (e.g. "anger", "neutral").
             level (int): Anger level on a 1–5 scale.
+            decision (DecisionResult | None): Optional decision context.
 
         Returns:
             LLMResponse: Structured response with text and optional token usage.

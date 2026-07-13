@@ -8,6 +8,7 @@ from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
 from app.emotion.base import BaseEmotionEngine
 from app.llm.base import LLMProvider
+from app.services.decision import DecisionEngine
 from app.schemas.pipeline import PipelineResult
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ class AIService:
         vad: VoiceActivityDetector,
         whisper: WhisperService,
         emotion_engine: BaseEmotionEngine,
+        decision_engine: DecisionEngine,
         llm: LLMProvider,
     ) -> None:
         """
@@ -35,6 +37,7 @@ class AIService:
         self.vad = vad
         self.whisper = whisper
         self.emotion_engine = emotion_engine
+        self.decision_engine = decision_engine
         self.llm = llm
 
     def process_interaction(
@@ -98,26 +101,39 @@ class AIService:
             emotion_result = self.emotion_engine.analyze(
                 audio_path=audio_path,
                 transcript=transcript_text,
-                duration=float(duration),
             )
 
-            # Step 5: LLM
+            # Step 5: Decision Engine
+            decision = self.decision_engine.evaluate(emotion_result.anger_level)
+
+            if decision.system_action == "block_llm":
+                logger.info("Pipeline short-circuited: LLM blocked by DecisionEngine.")
+                return PipelineResult(
+                    speech_detected=True,
+                    transcript=transcript_text,
+                    emotion=emotion_result.emotion_label,
+                    anger_level=emotion_result.anger_level,
+                    ai_response=decision.system_message or "",
+                    decision=decision,
+                    processing_time=time.time() - start_time,
+                )
+
+            # Step 6: LLM Generation
             llm_result = self.llm.chat(
                 transcript=transcript_text,
-                emotion=emotion_result.emotion,
-                level=emotion_result.level,
+                emotion=emotion_result.emotion_label,
+                level=emotion_result.anger_level,
+                decision=decision,
             )
-
-            total_time = time.time() - start_time
-            logger.info(f"Pipeline completed successfully in {total_time:.2f}s")
 
             return PipelineResult(
                 speech_detected=True,
                 transcript=transcript_text,
-                emotion=emotion_result.emotion,
-                anger_level=emotion_result.level,
-                ai_response=llm_result.response,
-                processing_time=total_time,
+                emotion=emotion_result.emotion_label,
+                anger_level=emotion_result.anger_level,
+                ai_response=llm_result.text,
+                decision=decision,
+                processing_time=time.time() - start_time,
             )
 
         except Exception as e:

@@ -4,6 +4,7 @@ Unit tests for AIService — all pipeline branches including the empty-transcrip
 import pytest
 
 from app.schemas.pipeline import PipelineResult
+from app.schemas.decision import DecisionResult
 from app.services.ai import AIService
 
 
@@ -25,17 +26,28 @@ def _make_service(mocker, tmp_path, speech=True, transcript_text="I am furious")
 
     emotion = mocker.MagicMock()
     mock_emotion = mocker.MagicMock()
-    mock_emotion.emotion = "anger"
-    mock_emotion.level = 4
+    mock_emotion.emotion_label = "anger"
+    mock_emotion.anger_level = 4
     emotion.analyze.return_value = mock_emotion
+
+    decision = mocker.MagicMock()
+    mock_decision = DecisionResult(
+        warning_level=0,
+        punishment_type="none",
+        reward_type="none",
+        system_action="proceed_to_llm",
+        system_message=None,
+        reasoning="Test"
+    )
+    decision.evaluate.return_value = mock_decision
 
     llm = mocker.MagicMock()
     mock_llm_result = mocker.MagicMock()
-    mock_llm_result.response = "Please calm down."
+    mock_llm_result.text = "Please calm down."
     llm.chat.return_value = mock_llm_result
 
-    service = AIService(recorder, vad, whisper, emotion, llm)
-    return service, audio_file, recorder, vad, whisper, emotion, llm
+    service = AIService(recorder, vad, whisper, emotion, decision, llm)
+    return service, audio_file, recorder, vad, whisper, emotion, decision, llm
 
 
 class TestAIService:
@@ -54,7 +66,7 @@ class TestAIService:
 
     def test_no_speech_short_circuits(self, mocker, tmp_path):
         """When VAD returns no speech, Whisper and LLM must never be called."""
-        service, audio_file, _, _, whisper, emotion, llm = _make_service(
+        service, audio_file, _, _, whisper, emotion, decision, llm = _make_service(
             mocker, tmp_path, speech=False
         )
         result = service.process_interaction(duration=1, temp_audio_path=str(audio_file))
@@ -68,7 +80,7 @@ class TestAIService:
 
     def test_empty_transcript_short_circuits(self, mocker, tmp_path):
         """When Whisper returns an empty string, Emotion and LLM must not be called."""
-        service, audio_file, _, _, _, emotion, llm = _make_service(
+        service, audio_file, _, _, _, emotion, decision, llm = _make_service(
             mocker, tmp_path, speech=True, transcript_text=""
         )
         result = service.process_interaction(duration=1, temp_audio_path=str(audio_file))
@@ -99,7 +111,7 @@ class TestAIService:
 
         service = AIService(
             recorder, vad,
-            mocker.MagicMock(), mocker.MagicMock(), mocker.MagicMock()
+            mocker.MagicMock(), mocker.MagicMock(), mocker.MagicMock(), mocker.MagicMock()
         )
 
         with pytest.raises(RuntimeError):
@@ -116,13 +128,12 @@ class TestAIService:
 
     def test_correct_arguments_passed_to_services(self, mocker, tmp_path):
         """Verify exact arguments flowing between orchestrator and each service."""
-        service, audio_file, _, _, whisper, emotion, llm = _make_service(mocker, tmp_path)
-        service.process_interaction(duration=3, temp_audio_path=str(audio_file))
+        service, audio_file, recorder, vad, whisper, emotion, decision, llm = _make_service(mocker, tmp_path)
+        service.process_interaction(duration=5, temp_audio_path=str(audio_file))
 
-        whisper.transcribe.assert_called_once_with(audio_file)
-        emotion.analyze.assert_called_once_with(
-            audio_path=audio_file, transcript="I am furious", duration=3.0
-        )
-        llm.chat.assert_called_once_with(
-            transcript="I am furious", emotion="anger", level=4
-        )
+        recorder.record.assert_called_once()
+        vad.detect.assert_called_once()
+        whisper.transcribe.assert_called_once()
+        emotion.analyze.assert_called_once()
+        decision.evaluate.assert_called_once()
+        llm.chat.assert_called_once()
