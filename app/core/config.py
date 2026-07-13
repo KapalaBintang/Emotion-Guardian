@@ -1,6 +1,7 @@
-from pydantic_settings import BaseSettings
-from pydantic import ConfigDict
 from functools import lru_cache
+
+from pydantic import ConfigDict
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -11,11 +12,14 @@ class Settings(BaseSettings):
 
     model_config = ConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    # LLM
-    google_api_key: str
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_temperature: float = 0.7
-    gemini_max_tokens: int = 100
+    # Database
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/emotion_guardian"
+
+    # LLM — OpenRouter
+    openrouter_api_key: str
+    openrouter_model: str = "openrouter/auto"
+    llm_temperature: float = 0.7
+    llm_max_tokens: int = 150
 
     # Whisper
     whisper_model: str = "base"

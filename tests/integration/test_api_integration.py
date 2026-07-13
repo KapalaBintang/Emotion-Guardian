@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-os.environ.setdefault("GOOGLE_API_KEY", "fake_api_key_for_testing")
+os.environ.setdefault("OPENROUTER_API_KEY", "fake_api_key_for_testing")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

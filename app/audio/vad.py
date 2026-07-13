@@ -1,6 +1,8 @@
 import logging
 from pathlib import Path
 
+import numpy as np
+import soundfile as sf
 import torch
 
 from app.audio.exceptions import VADError
@@ -12,6 +14,9 @@ logger = logging.getLogger(__name__)
 class VoiceActivityDetector:
     """
     Detects voice activity in a WAV audio file using the Silero VAD model.
+
+    Audio loading is done via soundfile rather than torchaudio to avoid the
+    torchaudio >= 2.9 requirement for torchcodec as an audio I/O backend.
     """
 
     def __init__(self) -> None:
@@ -31,11 +36,42 @@ class VoiceActivityDetector:
                 force_reload=False,
                 trust_repo=True,
             )
-            (self.get_speech_timestamps, _, self.read_audio, _, _) = utils
+            # Only unpack get_speech_timestamps — we no longer use read_audio
+            # because torchaudio >= 2.9 requires torchcodec for audio I/O.
+            (self.get_speech_timestamps, *_) = utils
             logger.info("Silero VAD model loaded successfully.")
         except Exception as e:
             logger.error(f"Failed to load Silero VAD model: {e}")
             raise VADError(f"Failed to load VAD model: {e}") from e
+
+    def _load_audio(self, audio_path: Path) -> torch.Tensor:
+        """
+        Loads a WAV file using soundfile and converts it to a mono float32 Tensor.
+
+        Silero VAD expects a 1-D float32 tensor at the configured sample rate.
+        We use soundfile instead of torchaudio.load() to avoid the torchaudio
+        >= 2.9 dependency on torchcodec for audio I/O.
+
+        Args:
+            audio_path (Path): Path to the WAV file.
+
+        Returns:
+            torch.Tensor: 1-D float32 tensor of audio samples.
+        """
+        data, file_sr = sf.read(str(audio_path), dtype="float32", always_2d=False)
+
+        # Convert stereo → mono by averaging channels
+        if data.ndim == 2:
+            data = data.mean(axis=1)
+
+        # Warn if sample rate doesn't match — Silero requires the configured rate
+        if file_sr != self.target_sample_rate:
+            logger.warning(
+                f"Audio sample rate {file_sr} Hz does not match target "
+                f"{self.target_sample_rate} Hz. VAD accuracy may be affected."
+            )
+
+        return torch.from_numpy(data)
 
     def detect(self, audio_path: str | Path, threshold: float = 0.5) -> dict:
         """
@@ -57,7 +93,7 @@ class VoiceActivityDetector:
         try:
             logger.info(f"Processing audio for VAD: {audio_path}")
 
-            wav = self.read_audio(str(audio_path), sampling_rate=self.target_sample_rate)
+            wav = self._load_audio(audio_path)
 
             speech_timestamps = self.get_speech_timestamps(
                 wav,

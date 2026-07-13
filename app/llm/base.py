@@ -1,0 +1,43 @@
+"""
+LLM provider abstraction for the Emotion Guardian pipeline.
+
+Any class that implements the `chat()` method with the correct signature
+satisfies this protocol and can be injected into AIService without changes.
+"""
+from typing import Protocol, runtime_checkable
+
+from app.schemas.llm import LLMResponse
+
+
+@runtime_checkable
+class LLMProvider(Protocol):
+    """
+    Structural interface for LLM provider services.
+
+    Implementing this protocol is sufficient — no inheritance required.
+    AIService depends on this interface, not on any concrete provider class.
+    This makes it trivial to swap OpenRouter for any other backend.
+    """
+
+    def chat(
+        self,
+        transcript: str,
+        emotion: str,
+        level: int,
+    ) -> LLMResponse:
+        """
+        Generates a calming response given the user's context.
+
+        Args:
+            transcript (str): The user's transcribed speech.
+            emotion (str): Detected emotion label (e.g. "anger", "neutral").
+            level (int): Anger level on a 1–5 scale.
+
+        Returns:
+            LLMResponse: Structured response with text and optional token usage.
+
+        Raises:
+            LLMRateLimitError: On HTTP 429 / quota exceeded.
+            LLMError: On any other provider-level failure.
+        """
+        ...

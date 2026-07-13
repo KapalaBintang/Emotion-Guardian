@@ -62,7 +62,7 @@ class WhisperService:
             logger.info(f"Transcribing audio: {audio_path}")
             start_time = time.time()
 
-            segments, info = self.model.transcribe(str(audio_path), beam_size=5)
+            segments, info = self.model.transcribe(str(audio_path), beam_size=5, language="id")
 
             # segments is a generator — must iterate to perform transcription
             full_text = " ".join(seg.text.strip() for seg in segments).strip()

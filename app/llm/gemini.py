@@ -32,6 +32,10 @@ class GeminiService:
             google_api_key=settings.google_api_key,
             temperature=settings.gemini_temperature,
             max_tokens=settings.gemini_max_tokens,
+            # Disable the SDK's own retry so tenacity is the sole retry controller.
+            # Without this, the SDK retries internally before our LLMRateLimitError
+            # fast-fail logic can intercept the 429, causing ~37s of wasted retries.
+            max_retries=0,
         )
 
         self._prompt = ChatPromptTemplate.from_messages([
@@ -43,7 +47,7 @@ class GeminiService:
 
     @retry(
         wait=wait_exponential(multiplier=1, min=2, max=10),
-        stop=stop_after_attempt(3),
+        stop=stop_after_attempt(1),
         # Only retry on transient errors — NOT on rate limit violations
         retry=retry_if_not_exception_type(LLMRateLimitError),
         reraise=True,

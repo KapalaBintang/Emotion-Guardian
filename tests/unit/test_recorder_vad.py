@@ -3,7 +3,6 @@ Unit tests for AudioRecorder and VoiceActivityDetector.
 """
 import numpy as np
 import pytest
-import torch
 
 from app.audio.exceptions import AudioRecordingError, VADError
 from app.audio.recorder import AudioRecorder
@@ -84,15 +83,12 @@ class TestVoiceActivityDetector:
     def _make_vad(self, mocker, speech_timestamps=None):
         mock_model = mocker.MagicMock()
         timestamps = speech_timestamps if speech_timestamps is not None else []
-        mock_utils = (
-            mocker.MagicMock(return_value=timestamps),  # get_speech_timestamps
-            None,
-            mocker.MagicMock(return_value=torch.zeros(16000)),  # read_audio
-            None,
-            None,
-        )
+        mock_get_ts = mocker.MagicMock(return_value=timestamps)
+        mock_utils = (mock_get_ts, None, None, None, None)
         mocker.patch("torch.hub.load", return_value=(mock_model, mock_utils))
         mocker.patch("app.core.config.get_settings", return_value=mocker.MagicMock(sample_rate=16000))
+        # Mock soundfile.read so detect() never touches the filesystem
+        mocker.patch("soundfile.read", return_value=(np.zeros(16000, dtype=np.float32), 16000))
         return VoiceActivityDetector()
 
     def test_detect_speech_present(self, mocker):
@@ -125,15 +121,10 @@ class TestVoiceActivityDetector:
         """If get_speech_timestamps raises, a VADError must be propagated."""
         mock_model = mocker.MagicMock()
         mock_get_ts = mocker.MagicMock(side_effect=RuntimeError("Model crash"))
-        mock_utils = (
-            mock_get_ts,
-            None,
-            mocker.MagicMock(return_value=torch.zeros(16000)),
-            None,
-            None,
-        )
+        mock_utils = (mock_get_ts, None, None, None, None)
         mocker.patch("torch.hub.load", return_value=(mock_model, mock_utils))
         mocker.patch("app.core.config.get_settings", return_value=mocker.MagicMock(sample_rate=16000))
+        mocker.patch("soundfile.read", return_value=(np.zeros(16000, dtype=np.float32), 16000))
 
         vad = VoiceActivityDetector()
         with pytest.raises(VADError, match="Failed to process VAD"):

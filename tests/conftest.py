@@ -8,7 +8,7 @@ import pytest
 import soundfile as sf
 
 # Set env vars before any app imports to prevent Settings validation errors
-os.environ.setdefault("GOOGLE_API_KEY", "fake_api_key_for_testing")
+os.environ.setdefault("OPENROUTER_API_KEY", "fake_api_key_for_testing")
 
 
 @pytest.fixture()
@@ -18,10 +18,11 @@ def mock_settings(mocker):
     Patches get_settings() everywhere so no real .env is needed during tests.
     """
     settings = mocker.MagicMock()
-    settings.google_api_key = "fake_api_key"
-    settings.gemini_model = "gemini-2.5-flash"
-    settings.gemini_temperature = 0.7
-    settings.gemini_max_tokens = 100
+    settings.openrouter_api_key = "fake_api_key"
+    settings.database_url = "postgresql+asyncpg://user:pass@localhost/test_db"
+    settings.openrouter_model = "openrouter/auto"
+    settings.llm_temperature = 0.7
+    settings.llm_max_tokens = 150
     settings.whisper_model = "base"
     settings.whisper_device = "auto"
     settings.whisper_compute_type = "default"

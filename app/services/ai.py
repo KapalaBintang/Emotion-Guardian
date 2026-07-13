@@ -7,7 +7,7 @@ from app.audio.recorder import AudioRecorder
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
 from app.emotion.base import BaseEmotionEngine
-from app.llm.gemini import GeminiService
+from app.llm.base import LLMProvider
 from app.schemas.pipeline import PipelineResult
 
 logger = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class AIService:
     """
     Facade orchestrating the full Emotion Guardian AI pipeline:
-    AudioRecorder → VoiceActivityDetector → WhisperService → EmotionEngine → GeminiService
+    AudioRecorder → VoiceActivityDetector → WhisperService → EmotionEngine → LLMProvider
     """
 
     def __init__(
@@ -25,17 +25,17 @@ class AIService:
         vad: VoiceActivityDetector,
         whisper: WhisperService,
         emotion_engine: BaseEmotionEngine,
-        gemini: GeminiService,
+        llm: LLMProvider,
     ) -> None:
         """
-        Initializes the AIService via dependency injection.
+        Initialises AIService via dependency injection.
         No component is constructed here — callers supply concrete instances.
         """
         self.recorder = recorder
         self.vad = vad
         self.whisper = whisper
         self.emotion_engine = emotion_engine
-        self.gemini = gemini
+        self.llm = llm
 
     def process_interaction(
         self,
@@ -93,6 +93,7 @@ class AIService:
                     processing_time=time.time() - start_time,
                 )
 
+            print(f"Transcript: {transcript_text}")
             # Step 4: Emotion Engine
             emotion_result = self.emotion_engine.analyze(
                 audio_path=audio_path,
@@ -100,8 +101,8 @@ class AIService:
                 duration=float(duration),
             )
 
-            # Step 5: Gemini LLM
-            llm_result = self.gemini.chat(
+            # Step 5: LLM
+            llm_result = self.llm.chat(
                 transcript=transcript_text,
                 emotion=emotion_result.emotion,
                 level=emotion_result.level,
