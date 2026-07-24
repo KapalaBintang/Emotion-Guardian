@@ -12,6 +12,12 @@ class InteractionRequest(BaseModel):
         le=30,
         description="Duration to record in seconds (1–30).",
     )
+    username: str = Field(
+        default="default",
+        min_length=1,
+        max_length=64,
+        description="Identifier for the user initiating the interaction.",
+    )
 
 
 class InteractionResponse(BaseModel):
