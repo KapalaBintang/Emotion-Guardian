@@ -1,0 +1,42 @@
+# Living Task List
+
+This document organizes past, current, and future tasks across the project. 
+
+## 🟢 Completed (Phase 0 - 11)
+- [x] **Project Setup**: FastAPI, `uv`, `.env`, logging setup.
+- [x] **Audio System**: Implement `AudioRecorder` and Silero VAD.
+- [x] **Speech Recognition**: Integrate `faster-whisper` for STT.
+- [x] **Emotion Engine**: Implement `HeuristicEmotionEngine` (volume, speed, punctuation, keywords).
+- [x] **LLM Integration**: Implement OpenRouter Service (migrated from Gemini).
+- [x] **AI Pipeline**: Orchestrate STT -> Emotion -> LLM.
+- [x] **FastAPI Routing**: Implement `/api/v1/interact` route.
+- [x] **Decision Engine**: Rule-based override of LLM based on anger level.
+- [x] **Database & Migrations**: Setup PostgreSQL with SQLAlchemy and Alembic.
+- [x] **Memory Persistance**: Log EmotionEvents and Memory threads on each `/interact`.
+
+## 🟡 In Progress (Sprint 12 / Week 2 Planning)
+- [ ] Refactor integration tests to accommodate the DB connection logic on the `/interact` route.
+- [ ] Containerize the application using `Dockerfile` and `docker-compose.yml`.
+
+## 🔴 Blocked
+- *None currently.*
+
+## 🔵 Future & Enhancements
+
+### Low Priority
+- [ ] Create a web dashboard (Frontend) for users to review their anger history.
+- [ ] Add JWT authentication.
+
+### High Priority (Hardware Integration - Week 2)
+- [ ] Setup local MQTT Broker (e.g., Mosquitto).
+- [ ] Write MQTT publishing service in FastAPI backend.
+- [ ] Write ESP32 C++ client code to capture audio and POST to backend.
+- [ ] Integrate WS2812 LED feedback based on anger level.
+- [ ] Integrate physical punishment mechanisms (e.g., Servo).
+
+### Technical Debt & Improvements
+- [ ] Replace simple Conversation/Memory schema with full `LangGraph` implementation for dynamic conversation state routing and deep memory context.
+- [ ] Fine-tune the Emotion Engine weights for more accurate heuristic classification.
+
+## 🐞 Bugs
+- *None known at this time. Pipeline coverage is at ~93%.*

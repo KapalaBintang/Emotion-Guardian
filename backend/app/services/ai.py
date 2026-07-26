@@ -11,6 +11,8 @@ from app.llm.base import LLMProvider
 from app.services.decision import DecisionEngine
 from app.schemas.pipeline import PipelineResult
 
+from time import perf_counter
+
 logger = logging.getLogger(__name__)
 
 
@@ -72,11 +74,24 @@ class AIService:
         start_time = time.time()
         logger.info(f"Starting AI pipeline interaction (duration: {duration}s)")
 
+        pipeline_start = perf_counter()
+
+        timings: dict[str, float] = {}
+
         try:
             # Step 1: Record
-            audio_path = self.recorder.record(duration=duration, output_path=temp_audio_path)
+            step = perf_counter()
+
+            audio_path = self.recorder.record(
+            duration=duration,
+            output_path=temp_audio_path,
+            )
+
+            timings["Audio Recording"] = perf_counter() - step
+
 
             # Step 2: VAD — short-circuit on silence
+            step = perf_counter()
             vad_result = self.vad.detect(audio_path)
             if not vad_result["speech_detected"]:
                 logger.info("Pipeline short-circuited: no speech detected.")
@@ -85,8 +100,12 @@ class AIService:
                     processing_time=time.time() - start_time,
                 )
 
+            timings["Voice Detection"] = perf_counter() - step
+
             # Step 3: Whisper — short-circuit on empty transcript
+            step = perf_counter()
             transcript_result = self.whisper.transcribe(audio_path)
+            timings["Whisper"] = perf_counter() - step
             transcript_text = transcript_result.text
             if not transcript_text:
                 logger.info("Pipeline short-circuited: empty transcript after VAD.")
@@ -98,40 +117,64 @@ class AIService:
 
             print(f"Transcript: {transcript_text}")
             # Step 4: Emotion Engine
+            step = perf_counter()
             emotion_result = self.emotion_engine.analyze(
                 audio_path=audio_path,
                 transcript=transcript_text,
+                duration=float(duration),
             )
 
+            timings["Emotion Analysis"] = perf_counter() - step
+
             # Step 5: Decision Engine
-            decision = self.decision_engine.evaluate(emotion_result.anger_level)
+            step = perf_counter()
+            decision = self.decision_engine.evaluate(emotion_result.level)
+
+            timings["Decision Engine"] = perf_counter() - step
 
             if decision.system_action == "block_llm":
                 logger.info("Pipeline short-circuited: LLM blocked by DecisionEngine.")
                 return PipelineResult(
                     speech_detected=True,
                     transcript=transcript_text,
-                    emotion=emotion_result.emotion_label,
-                    anger_level=emotion_result.anger_level,
+                    emotion=emotion_result.emotion,
+                    anger_level=emotion_result.level,
                     ai_response=decision.system_message or "",
                     decision=decision,
                     processing_time=time.time() - start_time,
                 )
 
             # Step 6: LLM Generation
+            step = perf_counter()
             llm_result = self.llm.chat(
                 transcript=transcript_text,
-                emotion=emotion_result.emotion_label,
-                level=emotion_result.anger_level,
+                emotion=emotion_result.emotion,
+                level=emotion_result.level,
                 decision=decision,
             )
+
+            timings["LLM"] = perf_counter() - step
+
+            total = perf_counter() - pipeline_start
+
+            logger.info("=" * 55)
+            logger.info("AI PIPELINE PROFILING")
+
+            for name, value in timings.items():
+                logger.info(f"{name:<20}: {value:.2f} s")
+
+            logger.info("-" * 55)
+            logger.info(f"{'TOTAL':<20}: {total:.2f} s")
+            logger.info("=" * 55)
+
+
 
             return PipelineResult(
                 speech_detected=True,
                 transcript=transcript_text,
-                emotion=emotion_result.emotion_label,
-                anger_level=emotion_result.anger_level,
-                ai_response=llm_result.text,
+                emotion=emotion_result.emotion,
+                anger_level=emotion_result.level,
+                ai_response=llm_result.response,
                 decision=decision,
                 processing_time=time.time() - start_time,
             )

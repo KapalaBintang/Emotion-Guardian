@@ -21,6 +21,7 @@ from app.llm.exceptions import LLMError, LLMRateLimitError
 from app.prompts.emotion import EMOTION_GUARDIAN_SYSTEM_PROMPT
 from app.schemas.decision import DecisionResult
 from app.schemas.llm import LLMResponse
+from time import perf_counter
 
 logger = logging.getLogger(__name__)
 
@@ -116,12 +117,18 @@ class OpenRouterService(LLMProvider):
             if decision:
                 decision_text = f"Warning Level {decision.warning_level}. Action: {decision.punishment_type}."
 
+            start = perf_counter()
+
             response = self._chain.invoke({
                 "transcript": transcript,
                 "emotion": emotion,
                 "level": level,
                 "decision": decision_text
             })
+
+            elapsed = perf_counter() - start
+
+            logger.info(f"OpenRouter latency : {elapsed:.2f} s")
 
             token_usage = response.response_metadata.get("token_usage", {})
 

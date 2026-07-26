@@ -26,8 +26,8 @@ def _make_service(mocker, tmp_path, speech=True, transcript_text="I am furious")
 
     emotion = mocker.MagicMock()
     mock_emotion = mocker.MagicMock()
-    mock_emotion.emotion_label = "anger"
-    mock_emotion.anger_level = 4
+    mock_emotion.emotion = "anger"
+    mock_emotion.level = 4
     emotion.analyze.return_value = mock_emotion
 
     decision = mocker.MagicMock()

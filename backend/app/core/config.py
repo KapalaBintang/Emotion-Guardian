@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     # LLM — OpenRouter
     openrouter_api_key: str
-    openrouter_model: str = "openrouter/auto"
+    openrouter_model: str = "openai/gpt-oss-20b:free"
     llm_temperature: float = 0.7
     llm_max_tokens: int = 150
 
