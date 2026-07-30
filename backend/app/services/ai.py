@@ -3,7 +3,7 @@ import os
 import time
 from pathlib import Path
 
-from app.audio.recorder import AudioRecorder
+from app.audio.endpoint import EndpointDetector
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
 from app.emotion.base import BaseEmotionEngine
@@ -19,12 +19,12 @@ logger = logging.getLogger(__name__)
 class AIService:
     """
     Facade orchestrating the full Emotion Guardian AI pipeline:
-    AudioRecorder → VoiceActivityDetector → WhisperService → EmotionEngine → LLMProvider
+    EndpointDetector → WhisperService → EmotionEngine → LLMProvider
     """
 
     def __init__(
         self,
-        recorder: AudioRecorder,
+        endpoint_detector: EndpointDetector,
         vad: VoiceActivityDetector,
         whisper: WhisperService,
         emotion_engine: BaseEmotionEngine,
@@ -35,7 +35,7 @@ class AIService:
         Initialises AIService via dependency injection.
         No component is constructed here — callers supply concrete instances.
         """
-        self.recorder = recorder
+        self.endpoint_detector = endpoint_detector
         self.vad = vad
         self.whisper = whisper
         self.emotion_engine = emotion_engine
@@ -79,32 +79,28 @@ class AIService:
         timings: dict[str, float] = {}
 
         try:
-            # Step 1: Record
+            # Step 1 & 2: Streaming Endpoint Detection (Records and performs VAD simultaneously)
             step = perf_counter()
 
-            audio_path = self.recorder.record(
-            duration=duration,
-            output_path=temp_audio_path,
+            endpoint_metrics = self.endpoint_detector.record(
+                output_path=temp_audio_path,
             )
+            
+            # Merge metrics
+            for k, v in endpoint_metrics.items():
+                timings[k] = v
 
-            timings["Audio Recording"] = perf_counter() - step
-
-
-            # Step 2: VAD — short-circuit on silence
-            step = perf_counter()
-            vad_result = self.vad.detect(audio_path)
-            if not vad_result["speech_detected"]:
+            # If recording duration is 0, it means it timed out waiting for speech
+            if endpoint_metrics.get("Recording duration", 0) == 0:
                 logger.info("Pipeline short-circuited: no speech detected.")
                 return PipelineResult(
                     speech_detected=False,
                     processing_time=time.time() - start_time,
                 )
 
-            timings["Voice Detection"] = perf_counter() - step
-
             # Step 3: Whisper — short-circuit on empty transcript
             step = perf_counter()
-            transcript_result = self.whisper.transcribe(audio_path)
+            transcript_result = self.whisper.transcribe(temp_audio_path)
             timings["Whisper"] = perf_counter() - step
             transcript_text = transcript_result.text
             if not transcript_text:
@@ -119,9 +115,9 @@ class AIService:
             # Step 4: Emotion Engine
             step = perf_counter()
             emotion_result = self.emotion_engine.analyze(
-                audio_path=audio_path,
+                audio_path=temp_audio_path,
                 transcript=transcript_text,
-                duration=float(duration),
+                duration=endpoint_metrics.get("Recording duration", duration),
             )
 
             timings["Emotion Analysis"] = perf_counter() - step

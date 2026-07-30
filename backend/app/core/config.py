@@ -22,13 +22,20 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 150
 
     # Whisper
-    whisper_model: str = "base"
-    whisper_device: str = "auto"
-    whisper_compute_type: str = "default"
+    whisper_model: str = "tiny"
+    whisper_device: str = "cpu"
+    whisper_compute_type: str = "int8"
 
     # Audio
     sample_rate: int = 16000
     audio_channels: int = 1
+
+    # Streaming & Endpoint Detection
+    speech_threshold: float = 0.5
+    silence_threshold_ms: int = 700
+    no_speech_timeout_ms: int = 5000
+    max_recording_length_s: int = 30
+    audio_chunk_size_samples: int = 512
 
     # App
     log_level: str = "INFO"

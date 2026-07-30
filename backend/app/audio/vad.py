@@ -118,3 +118,37 @@ class VoiceActivityDetector:
         except Exception as e:
             logger.error(f"Failed to process VAD on {audio_path}: {e}")
             raise VADError(f"Failed to process VAD: {e}") from e
+
+    def reset_states(self) -> None:
+        """
+        Resets the internal state of the Silero VAD model.
+        Call this before starting a new streaming session.
+        """
+        self.model.reset_states()
+
+    def detect_chunk(self, chunk: np.ndarray, threshold: float = 0.5) -> bool:
+        """
+        Analyzes a small chunk of audio (e.g. 512 samples) for speech.
+        
+        Args:
+            chunk (np.ndarray): 1-D or 2-D float32 numpy array.
+            threshold (float): Confidence threshold for speech (0.0-1.0).
+            
+        Returns:
+            bool: True if speech probability is above the threshold.
+        """
+        # Convert stereo to mono if needed
+        if chunk.ndim == 2:
+            chunk = chunk.mean(axis=1)
+            
+        tensor_chunk = torch.from_numpy(chunk).squeeze()
+        
+        # Silero VAD requires chunks to be a specific length, typically multiple of 512.
+        # But it can process small chunks directly.
+        try:
+            with torch.no_grad():
+                prob = self.model(tensor_chunk, self.target_sample_rate).item()
+            return prob >= threshold
+        except Exception as e:
+            logger.error(f"VAD chunk processing failed: {e}")
+            return False

@@ -1,5 +1,6 @@
 import logging
 import string
+import re
 from pathlib import Path
 
 import numpy as np
@@ -22,9 +23,7 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
     """
 
     def __init__(self) -> None:
-        self.angry_keywords: frozenset[str] = frozenset(
-            {"hate", "stupid", "angry", "furious", "annoying", "fuck", "shit", "damn", "idiot", "mad"}
-        )
+        
         self.weights: dict[str, float] = {
             "volume": 0.35,
             "keywords": 0.35,
@@ -74,13 +73,92 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
         return min((exclamation_count * 0.3) + (upper_words * 0.3), 1.0)
 
     def _analyze_keywords(self, transcript: str) -> float:
-        """Returns a score from 0.0 to 1.0 based on angry keyword matches."""
+        """
+        Returns an anger score (0.0–1.0) based on Indonesian angry keywords
+        and common profanity.
+
+        Scoring:
+            +0.20 -> mild emotion word
+            +0.40 -> profanity
+            +0.60 -> very strong profanity
+        Maximum score = 1.0
+        """
         if not transcript:
             return 0.0
 
-        words = {w.strip(string.punctuation).lower() for w in transcript.split()}
-        matches = len(self.angry_keywords & words)
-        return min(matches * 0.5, 1.0)
+        text = transcript.lower()
+
+        # Remove punctuation
+        text = text.translate(str.maketrans("", "", string.punctuation))
+
+        # Normalize repeated characters:
+        # anjirrr -> anjir
+        # goblokkk -> goblok
+        text = re.sub(r"(.)\1{2,}", r"\1", text)
+
+        score = 0.0
+
+        mild_words = {
+            "marah",
+            "kesal",
+            "emosi",
+            "jengkel",
+            "dongkol",
+            "geram",
+            "muak",
+            "benci",
+            "ngamuk",
+        }
+
+        profanity = {
+            "anjir",
+            "anjing",
+            "bangsat",
+            "kampret",
+            "brengsek",
+            "bajingan",
+            "goblok",
+            "tolol",
+            "bodoh",
+            "idiot",
+            "sial",
+            "asu",
+            "tai",
+        }
+
+        strong_profanity = {
+            "kontol",
+            "memek",
+            "ngentot",
+        }
+
+        words = text.split()
+
+        for word in words:
+            if word in mild_words:
+                score += 0.20
+            elif word in profanity:
+                score += 0.40
+            elif word in strong_profanity:
+                score += 0.60
+
+        # Bonus jika ada frasa yang menunjukkan kemarahan tinggi
+        phrases = (
+            "goblok banget",
+            "anjing lu",
+            "bangsat lu",
+            "gue benci",
+            "kesel banget",
+            "marah banget",
+            "emosi banget",
+            "tai banget",
+        )
+
+        for phrase in phrases:
+            if phrase in text:
+                score += 0.30
+
+        return min(score, 1.0)
 
     def analyze(self, audio_path: str | Path, transcript: str, duration: float) -> EmotionResult:
         """

@@ -3,9 +3,13 @@ from functools import lru_cache
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audio.recorder import AudioRecorder
+from app.audio.endpoint import EndpointDetector
+from app.audio.stream import VoiceStream
+from app.audio.buffer import AudioBuffer
+from app.audio.state import RecordingStateMachine
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.emotion.engine import HeuristicEmotionEngine
 from app.llm.openrouter import OpenRouterService
@@ -24,9 +28,30 @@ def get_ai_service() -> AIService:
     time. This ensures the server starts cleanly even in test environments without a
     .env file.
     """
+    settings = get_settings()
+    vad = VoiceActivityDetector()
+    stream = VoiceStream(
+        sample_rate=settings.sample_rate,
+        channels=settings.audio_channels,
+        chunk_size=settings.audio_chunk_size_samples
+    )
+    buffer = AudioBuffer(
+        sample_rate=settings.sample_rate,
+        channels=settings.audio_channels,
+        max_length_s=settings.max_recording_length_s
+    )
+    state_machine = RecordingStateMachine()
+    
+    endpoint_detector = EndpointDetector(
+        stream=stream,
+        buffer=buffer,
+        vad=vad,
+        state_machine=state_machine
+    )
+
     return AIService(
-        recorder=AudioRecorder(),
-        vad=VoiceActivityDetector(),
+        endpoint_detector=endpoint_detector,
+        vad=vad,
         whisper=WhisperService(),
         emotion_engine=HeuristicEmotionEngine(),
         decision_engine=DecisionEngine(),

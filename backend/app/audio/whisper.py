@@ -32,13 +32,18 @@ class WhisperService:
         """Lazy-loads and returns the Whisper model, caching it after first load."""
         if self._model is None:
             try:
+             
                 logger.info(f"Loading Whisper model '{self.model_name}'...")
+                start = time.perf_counter()
                 self._model = WhisperModel(
                     self.model_name,
                     device=self.device,
                     compute_type=self.compute_type,
+                    cpu_threads=4,
+                    num_workers=2
                 )
-                logger.info("Whisper model loaded successfully.")
+                end = time.perf_counter()
+                logger.info(f"Whisper model loaded successfully in {end - start:.2f} seconds.")
             except Exception as e:
                 logger.error(f"Failed to load Whisper model: {e}")
                 raise WhisperError(f"Failed to load Whisper model: {e}") from e
@@ -62,16 +67,23 @@ class WhisperService:
             logger.info(f"Transcribing audio: {audio_path}")
             start_time = time.time()
 
-            segments, info = self.model.transcribe(str(audio_path), beam_size=5, language="id")
-
+            start = time.perf_counter()
+            segments, info = self.model.transcribe(
+                str(audio_path),
+                beam_size=1,
+                language="id",
+                vad_filter=True,
+                condition_on_previous_text=False,
+            )
+            logger.info(f"Transcription completed in {time.perf_counter() - start:.2f}s.")
             # segments is a generator — must iterate to perform transcription
             full_text = " ".join(seg.text.strip() for seg in segments).strip()
             processing_time = time.time() - start_time
 
-            logger.info(
-                f"Transcription completed in {processing_time:.2f}s. "
-                f"Language: {info.language}"
-            )
+            # logger.info(
+            #     f"Transcription completed in {processing_time:.2f}s. "
+            #     f"Language: {info.language}"
+            # )
 
             return TranscriptionResult(
                 text=full_text,

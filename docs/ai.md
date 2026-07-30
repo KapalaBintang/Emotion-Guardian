@@ -6,7 +6,12 @@ Emotion Guardian relies on a multi-stage AI pipeline, coordinated by the `AIServ
 
 - **Module**: `app/audio/`
 - **VAD Model**: Silero VAD (Voice Activity Detection).
-- **Purpose**: Instead of constantly streaming audio to expensive STT models, the VAD layer analyzes raw WAV files to determine if human speech is present. If silence is detected, the pipeline aborts early.
+- **Purpose**: Instead of constantly streaming audio to expensive STT models, the VAD layer analyzes streaming audio chunks (typically 32ms) to determine if human speech is present.
+- **Pipeline**:
+  - `VoiceStream`: Continuously captures raw audio from the microphone.
+  - `AudioBuffer`: Efficiently stores audio chunks in a ring buffer using `deque`.
+  - `RecordingStateMachine`: Manages state transitions (IDLE, WAITING, RECORDING, SILENCE_DETECTED, ENDPOINT) to gracefully stop recording when a user finishes speaking.
+  - `EndpointDetector`: Orchestrates the stream and state machine to trigger Whisper transcription within <200ms of user silence.
 
 ## 2. Speech-to-Text (STT)
 

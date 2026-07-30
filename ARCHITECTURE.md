@@ -8,11 +8,13 @@ graph TD
     API --> AIService[AI Service Orchestrator]
     
     subgraph AI Pipeline
-        AIService --> |1| VAD[Silero VAD]
-        AIService --> |2| Whisper[Whisper STT]
-        AIService --> |3| EmotionEngine[Heuristic Emotion Engine]
-        AIService --> |4| DecisionEngine[Decision Engine]
-        AIService --> |5| LLM[OpenRouter/LangChain]
+        AIService --> |1. Stream| Stream[VoiceStream]
+        Stream --> |2. Chunks| Endpoint[EndpointDetector]
+        Endpoint --> |3. VAD| VAD[Silero VAD]
+        Endpoint --> |4. WAV| Whisper[Whisper STT]
+        Whisper --> |5. Transcript| EmotionEngine[Heuristic Emotion Engine]
+        EmotionEngine --> |6. Level| DecisionEngine[Decision Engine]
+        DecisionEngine --> |7. Prompt| LLM[OpenRouter/LangChain]
     end
 
     DecisionEngine -.->|Level >= 5| BlockLLM[Short-Circuit LLM]
@@ -75,15 +77,17 @@ Currently unauthenticated. Users are tracked by providing a `username` string in
 
 ## AI Pipeline
 The AI Pipeline is managed by `app/services/ai.py` (`AIService`). 
-1. **Audio**: Records for a specified duration and saves to a temporary WAV.
-2. **VAD**: Checks if speech is present. If false, pipeline terminates early to save compute.
-3. **Whisper**: Transcribes audio to text.
-4. **Emotion Engine**: Calculates a heuristic score (1-5) based on volume, speed, punctuation, and explicit keywords.
-5. **Decision Engine**: 
+1. **Audio & VAD (Streaming Endpoint Detection)**: 
+   - Audio is streamed continuously in small chunks via `VoiceStream`.
+   - `VoiceActivityDetector` (Silero) checks chunks for speech probabilities.
+   - `EndpointDetector` uses a deterministic `RecordingStateMachine` to buffer audio until the user finishes speaking (silence timeout).
+2. **Whisper**: Transcribes the buffered audio to text.
+3. **Emotion Engine**: Calculates a heuristic score (1-5) based on volume, speed, punctuation, and explicit keywords.
+4. **Decision Engine**: 
    - Levels 1-2: Normal interaction.
    - Levels 3-4: Appends a system warning to the LLM prompt.
    - Level 5: Triggers a `block_llm` system action. The LLM is skipped entirely, and a deterministic warning message is generated.
-6. **LLM**: If not blocked, the LLM generates a response based on the transcript, emotion context, and decision rules.
+5. **LLM**: If not blocked, the LLM generates a response based on the transcript, emotion context, and decision rules.
 
 ## MQTT & ESP32 (Future)
 The system is designed to seamlessly integrate with an IoT edge device. The backend will eventually publish states to an MQTT broker.
