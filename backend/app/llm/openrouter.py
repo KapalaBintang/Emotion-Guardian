@@ -5,6 +5,7 @@ Uses LangChain's ChatOpenAI with OpenRouter's OpenAI-compatible API endpoint.
 Tenacity handles retries for transient errors; rate-limit (429) errors fail immediately.
 """
 import logging
+import httpx
 
 from langchain_core.prompts import ChatPromptTemplate, SystemMessagePromptTemplate
 from langchain_openai import ChatOpenAI
@@ -64,6 +65,12 @@ class OpenRouterService(LLMProvider):
         """
         settings = get_settings()
 
+        self._http_client = httpx.Client(
+            http2=True,
+            limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
+            timeout=httpx.Timeout(10.0, connect=2.0)
+        )
+
         self._llm = ChatOpenAI(
             model=settings.openrouter_model,
             api_key=settings.openrouter_api_key,
@@ -74,14 +81,13 @@ class OpenRouterService(LLMProvider):
             # retry controller. Without this, the SDK silently retries before
             # our LLMRateLimitError fast-fail logic can intercept the 429.
             max_retries=0,
+            http_client=self._http_client,
         )
 
         self._prompt = ChatPromptTemplate.from_messages([
             SystemMessagePromptTemplate.from_template(EMOTION_GUARDIAN_SYSTEM_PROMPT),
             ("human", "User Transcript: {transcript}\nDetected Emotion: {emotion}\nAnger Level: {level}\nDecision Context: {decision}"),
         ])
-
-        self._chain = self._prompt | self._llm
 
     @retry(
         wait=wait_exponential(multiplier=1, min=2, max=10),
@@ -117,24 +123,40 @@ class OpenRouterService(LLMProvider):
             if decision:
                 decision_text = f"Warning Level {decision.warning_level}. Action: {decision.punishment_type}."
 
-            start = perf_counter()
+            total_start = perf_counter()
 
-            response = self._chain.invoke({
+            # 1. Prompt formatting
+            t0 = perf_counter()
+            prompt_val = self._prompt.invoke({
                 "transcript": transcript,
                 "emotion": emotion,
                 "level": level,
                 "decision": decision_text
             })
+            t_format = (perf_counter() - t0) * 1000
 
-            elapsed = perf_counter() - start
+            # 2. Provider latency (HTTP + Generation)
+            t0 = perf_counter()
+            response = self._llm.invoke(prompt_val)
+            t_provider = (perf_counter() - t0) * 1000
 
-            logger.info(f"OpenRouter latency : {elapsed:.2f} s")
-
+            # 3. Response parsing
+            t0 = perf_counter()
+            response_text = response.content.strip()
             token_usage = response.response_metadata.get("token_usage", {})
+            t_parse = (perf_counter() - t0) * 1000
 
-            logger.info("LLM response generated successfully.")
+            total_time = (perf_counter() - total_start) * 1000
+
+            logger.info("--- LLM PROFILING ---")
+            logger.info(f"Prompt formatting    : {t_format:.2f} ms")
+            logger.info(f"Provider processing  : {t_provider:.2f} ms")
+            logger.info(f"Response parsing     : {t_parse:.2f} ms")
+            logger.info(f"Total                : {total_time:.2f} ms")
+            logger.info("---------------------")
+
             return LLMResponse(
-                response=response.content.strip(),
+                response=response_text,
                 prompt_tokens=token_usage.get("prompt_tokens"),
                 completion_tokens=token_usage.get("completion_tokens"),
             )

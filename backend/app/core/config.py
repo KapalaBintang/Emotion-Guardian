@@ -17,9 +17,9 @@ class Settings(BaseSettings):
 
     # LLM — OpenRouter
     openrouter_api_key: str
-    openrouter_model: str = "openai/gpt-oss-20b:free"
+    openrouter_model: str = "google/gemini-2.5-flash"
     llm_temperature: float = 0.7
-    llm_max_tokens: int = 150
+    llm_max_tokens: int = 60
 
     # Whisper
     whisper_model: str = "tiny"

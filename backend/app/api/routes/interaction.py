@@ -14,7 +14,6 @@ logger = logging.getLogger(__name__)
 @router.post(
     "/interact",
     response_model=InteractionResponse,
-    responses={500: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
     summary="Process an AI interaction",
     description=(
         "Records audio from the microphone for the specified duration, "
