@@ -22,6 +22,8 @@ from app.llm.exceptions import LLMError, LLMRateLimitError
 from app.prompts.emotion import EMOTION_GUARDIAN_SYSTEM_PROMPT
 from app.schemas.decision import DecisionResult
 from app.schemas.llm import LLMResponse
+from app.models.memory import Memory
+from app.llm.context import ConversationContextBuilder
 from time import perf_counter
 
 logger = logging.getLogger(__name__)
@@ -77,17 +79,9 @@ class OpenRouterService(LLMProvider):
             base_url="https://openrouter.ai/api/v1",
             temperature=settings.llm_temperature,
             max_tokens=settings.llm_max_tokens,
-            # Disable the HTTP client's own retry so tenacity is the sole
-            # retry controller. Without this, the SDK silently retries before
-            # our LLMRateLimitError fast-fail logic can intercept the 429.
             max_retries=0,
             http_client=self._http_client,
         )
-
-        self._prompt = ChatPromptTemplate.from_messages([
-            SystemMessagePromptTemplate.from_template(EMOTION_GUARDIAN_SYSTEM_PROMPT),
-            ("human", "User Transcript: {transcript}\nDetected Emotion: {emotion}\nAnger Level: {level}\nDecision Context: {decision}"),
-        ])
 
     @retry(
         wait=wait_exponential(multiplier=1, min=2, max=10),
@@ -97,24 +91,11 @@ class OpenRouterService(LLMProvider):
         retry=retry_if_not_exception_type((LLMRateLimitError, LLMError)),
         reraise=True,
     )
-    def chat(
-        self, transcript: str, emotion: str, level: int, decision: DecisionResult | None = None
+    async def chat(
+        self, transcript: str, emotion: str, level: int, decision: DecisionResult | None = None, history: list[Memory] | None = None
     ) -> LLMResponse:
         """
         Sends the interaction context to OpenRouter and returns a structured response.
-
-        Args:
-            transcript (str): The user's transcribed speech.
-            emotion (str): The detected emotion label.
-            level (int): The anger level (1–5).
-            decision (DecisionResult | None): Optional decision context to enforce warnings.
-
-        Returns:
-            LLMResponse: Structured response with text and token usage.
-
-        Raises:
-            LLMRateLimitError: On HTTP 429 or quota exhaustion (not retried).
-            LLMError: On any other non-transient provider error (not retried).
         """
         try:
             logger.info(f"Generating LLM response — Emotion: {emotion}, Level: {level}")
@@ -127,17 +108,19 @@ class OpenRouterService(LLMProvider):
 
             # 1. Prompt formatting
             t0 = perf_counter()
-            prompt_val = self._prompt.invoke({
-                "transcript": transcript,
-                "emotion": emotion,
-                "level": level,
-                "decision": decision_text
-            })
+            messages = ConversationContextBuilder.build_messages(
+                system_prompt=EMOTION_GUARDIAN_SYSTEM_PROMPT,
+                history=history or [],
+                transcript=transcript,
+                emotion=emotion,
+                level=level,
+                decision_text=decision_text
+            )
             t_format = (perf_counter() - t0) * 1000
 
             # 2. Provider latency (HTTP + Generation)
             t0 = perf_counter()
-            response = self._llm.invoke(prompt_val)
+            response = await self._llm.ainvoke(messages)
             t_provider = (perf_counter() - t0) * 1000
 
             # 3. Response parsing

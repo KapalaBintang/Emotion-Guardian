@@ -13,3 +13,8 @@ class UserRepository(BaseRepository[User]):
         """Fetches a user by their name."""
         result = await self.session.execute(select(User).filter(User.name == name))
         return result.scalars().first()
+
+    async def get_by_id(self, user_id: uuid.UUID) -> User | None:
+        """Fetches a user by their UUID."""
+        result = await self.session.execute(select(User).filter(User.id == user_id))
+        return result.scalars().first()

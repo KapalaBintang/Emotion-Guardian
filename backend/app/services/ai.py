@@ -10,6 +10,9 @@ from app.emotion.base import BaseEmotionEngine
 from app.llm.base import LLMProvider
 from app.services.decision import DecisionEngine
 from app.schemas.pipeline import PipelineResult
+from app.services.memory import MemoryService
+from fastapi import HTTPException
+import uuid
 
 from time import perf_counter
 
@@ -42,9 +45,11 @@ class AIService:
         self.decision_engine = decision_engine
         self.llm = llm
 
-    def process_interaction(
+    async def process_interaction(
         self,
-        duration: int = 5,
+        duration: int,
+        user_id: uuid.UUID,
+        memory_service: MemoryService,
         temp_audio_path: str | Path = "temp_interaction.wav",
     ) -> PipelineResult:
         """
@@ -79,6 +84,13 @@ class AIService:
         timings: dict[str, float] = {}
 
         try:
+            # 1. Validate User and Get Conversation
+            user = await memory_service.get_user_by_id(user_id)
+            if not user:
+                raise HTTPException(status_code=404, detail="User not found")
+            
+            conversation = await memory_service.get_active_conversation(user_id)
+
             # Step 1 & 2: Streaming Endpoint Detection (Records and performs VAD simultaneously)
             step = perf_counter()
 
@@ -130,6 +142,13 @@ class AIService:
 
             if decision.system_action == "block_llm":
                 logger.info("Pipeline short-circuited: LLM blocked by DecisionEngine.")
+                await memory_service.log_interaction(
+                    conversation_id=conversation.id,
+                    user_text=transcript_text,
+                    ai_text=decision.system_message or "",
+                    emotion_label=emotion_result.emotion,
+                    anger_level=emotion_result.level,
+                )
                 return PipelineResult(
                     speech_detected=True,
                     transcript=transcript_text,
@@ -140,13 +159,17 @@ class AIService:
                     processing_time=time.time() - start_time,
                 )
 
+            # Fetch history before LLM
+            history = await memory_service.get_conversation_history(conversation.id, limit=20)
+
             # Step 6: LLM Generation
             step = perf_counter()
-            llm_result = self.llm.chat(
+            llm_result = await self.llm.chat(
                 transcript=transcript_text,
                 emotion=emotion_result.emotion,
                 level=emotion_result.level,
                 decision=decision,
+                history=history
             )
 
             timings["LLM"] = perf_counter() - step
@@ -163,7 +186,14 @@ class AIService:
             logger.info(f"{'TOTAL':<20}: {total:.2f} s")
             logger.info("=" * 55)
 
-
+            # Persist the complete interaction
+            await memory_service.log_interaction(
+                conversation_id=conversation.id,
+                user_text=transcript_text,
+                ai_text=llm_result.response,
+                emotion_label=emotion_result.emotion,
+                anger_level=emotion_result.level,
+            )
 
             return PipelineResult(
                 speech_detected=True,

@@ -1,3 +1,4 @@
+import uuid
 from pydantic import BaseModel, Field
 
 from app.schemas.pipeline import PipelineResult
@@ -12,10 +13,7 @@ class InteractionRequest(BaseModel):
         le=30,
         description="Duration to record in seconds (1–30).",
     )
-    username: str = Field(
-        default="default",
-        min_length=1,
-        max_length=64,
+    user_id: uuid.UUID = Field(
         description="Identifier for the user initiating the interaction.",
     )
 

@@ -9,11 +9,14 @@ class MemoryRepository(BaseRepository[Memory]):
     def __init__(self, session: AsyncSession):
         super().__init__(Memory, session)
 
-    async def get_by_conversation(self, conversation_id: uuid.UUID) -> list[Memory]:
-        """Fetches all memories (turns) for a specific conversation, ordered by time."""
+    async def get_by_conversation(self, conversation_id: uuid.UUID, limit: int = 20) -> list[Memory]:
+        """Fetches the latest `limit` memories for a specific conversation, returned in chronological order."""
         result = await self.session.execute(
             select(Memory)
             .filter(Memory.conversation_id == conversation_id)
-            .order_by(Memory.timestamp.asc())
+            .order_by(Memory.timestamp.desc())
+            .limit(limit)
         )
-        return list(result.scalars().all())
+        memories = list(result.scalars().all())
+        memories.reverse()
+        return memories

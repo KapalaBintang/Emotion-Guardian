@@ -23,15 +23,9 @@ class MemoryService:
         self.emotion_repo = EmotionEventRepository(session)
         self.memory_repo = MemoryRepository(session)
 
-    async def get_or_create_user(self, name: str) -> User:
-        """Fetches a user by name or creates them if they don't exist."""
-        user = await self.user_repo.get_by_name(name)
-        if not user:
-            user = User(name=name)
-            self.user_repo.add(user)
-            await self.session.commit()
-            await self.session.refresh(user)
-        return user
+    async def get_user_by_id(self, user_id: uuid.UUID) -> User | None:
+        """Fetches a user by ID."""
+        return await self.user_repo.get_by_id(user_id)
 
     async def get_active_conversation(self, user_id: uuid.UUID) -> Conversation:
         """Gets the active conversation for a user or starts a new one."""
@@ -81,6 +75,6 @@ class MemoryService:
 
         await self.session.commit()
 
-    async def get_conversation_history(self, conversation_id: uuid.UUID) -> list[Memory]:
-        """Retrieves all memory turns for a specific conversation."""
-        return await self.memory_repo.get_by_conversation(conversation_id)
+    async def get_conversation_history(self, conversation_id: uuid.UUID, limit: int = 20) -> list[Memory]:
+        """Retrieves the latest memory turns for a specific conversation."""
+        return await self.memory_repo.get_by_conversation(conversation_id, limit=limit)

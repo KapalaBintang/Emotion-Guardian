@@ -9,6 +9,7 @@ Tests cover:
 """
 import pytest
 from unittest.mock import AsyncMock, MagicMock
+import uuid
 from fastapi.testclient import TestClient
 
 from app.schemas.decision import DecisionResult
@@ -86,7 +87,7 @@ class TestInteractionRoute:
 
     def test_full_pipeline_persists_to_db(self, client, mock_ai_service, mock_memory_service):
         """When speech is detected and transcript is non-empty, log_interaction is called."""
-        response = client.post("/api/v1/interact", json={"duration": 3, "username": "alice"})
+        response = client.post("/api/v1/interact", json={"duration": 3, "user_id": "1be481c6-b6c9-450b-870e-cf03fba9123f"})
 
         assert response.status_code == 200
         data = response.json()
@@ -120,15 +121,14 @@ class TestInteractionRoute:
             transcript="", ai_response=""
         )
 
-        response = client.post("/api/v1/interact", json={"duration": 3})
+        response = client.post("/api/v1/interact", json={"duration": 3, "user_id": "default"})
         assert response.status_code == 200
         mock_memory_service.log_interaction.assert_not_awaited()
 
-    def test_default_username_is_used(self, client, mock_ai_service, mock_memory_service):
-        """When username is omitted, the default value 'default' is used."""
+    def test_default_user_id_is_not_used(self, client, mock_ai_service, mock_memory_service):
+        """When user_id is omitted, it fails with 422 validation error."""
         response = client.post("/api/v1/interact", json={"duration": 3})
-        assert response.status_code == 200
-        mock_memory_service.get_or_create_user.assert_awaited_once_with("default")
+        assert response.status_code == 422
 
     def test_block_llm_decision_is_persisted(self, client, mock_ai_service, mock_memory_service):
         """Even when LLM is blocked by DecisionEngine, the interaction is persisted."""

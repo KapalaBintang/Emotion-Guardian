@@ -26,25 +26,12 @@ async def process_interaction(
     ai_service: AIService = Depends(get_ai_service),
     memory_service: MemoryService = Depends(get_memory_service),
 ) -> InteractionResponse:
-    logger.info(f"POST /interact — duration={request.duration}s, user={request.username!r}")
+    logger.info(f"POST /interact — duration={request.duration}s, user_id={request.user_id}")
 
-    result = ai_service.process_interaction(duration=request.duration)
-
-    # Persist to DB only when there is a real interaction to record
-    if result.speech_detected and result.transcript:
-        user = await memory_service.get_or_create_user(request.username)
-        conversation = await memory_service.get_active_conversation(user.id)
-        await memory_service.log_interaction(
-            conversation_id=conversation.id,
-            user_text=result.transcript,
-            ai_text=result.ai_response or "",
-            emotion_label=result.emotion or "unknown",
-            anger_level=result.anger_level or 0,
-        )
-        logger.info(
-            f"Interaction persisted — user={request.username!r}, "
-            f"conversation={conversation.id}, emotion={result.emotion}, "
-            f"anger_level={result.anger_level}"
-        )
+    result = await ai_service.process_interaction(
+        duration=request.duration,
+        user_id=request.user_id,
+        memory_service=memory_service
+    )
 
     return InteractionResponse(status="success", data=result)

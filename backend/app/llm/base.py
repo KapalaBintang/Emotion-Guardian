@@ -8,6 +8,7 @@ from typing import Protocol, runtime_checkable
 
 from app.schemas.llm import LLMResponse
 from app.schemas.decision import DecisionResult
+from app.models.memory import Memory
 
 
 @runtime_checkable
@@ -20,12 +21,13 @@ class LLMProvider(Protocol):
     This makes it trivial to swap OpenRouter for any other backend.
     """
 
-    def chat(
+    async def chat(
         self,
         transcript: str,
         emotion: str,
         level: int,
         decision: DecisionResult | None = None,
+        history: list[Memory] | None = None,
     ) -> LLMResponse:
         """
         Generates a calming response given the user's context.
