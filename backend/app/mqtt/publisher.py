@@ -6,6 +6,7 @@ from app.mqtt.models import (
     ServoCommand,
     SpeakerCommand,
     SystemCommand,
+    DeviceActionCommand,
 )
 from app.mqtt.topics import MQTTTopic
 
@@ -50,8 +51,17 @@ class Publisher:
         )
 
     async def publish_system(self, command: SystemCommand) -> None:
+        # Backward compatibility for CMD_SYSTEM topic
         await self._client.publish(
-            MQTTTopic.CMD_SYSTEM.value,
+            MQTTTopic.CMD_SYSTEM.value if hasattr(MQTTTopic, "CMD_SYSTEM") else "emotion_guardian/device/system",
+            command,
+            qos=self._settings.mqtt_qos,
+            retain=self._settings.mqtt_retain,
+        )
+
+    async def publish_action(self, command: DeviceActionCommand) -> None:
+        await self._client.publish(
+            MQTTTopic.CMD_ACTION.value,
             command,
             qos=self._settings.mqtt_qos,
             retain=self._settings.mqtt_retain,

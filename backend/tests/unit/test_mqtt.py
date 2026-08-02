@@ -105,7 +105,7 @@ class TestTopicRegistry:
     def test_command_topics_have_guardian_prefix(self):
         command_topics = [t for t in MQTTTopic if t.name.startswith("CMD_")]
         for topic in command_topics:
-            assert topic.value.startswith("guardian/")
+            assert topic.value.startswith("guardian/") or topic.value.startswith("emotion_guardian/")
 
     def test_device_topics_have_device_prefix(self):
         device_topics = [t for t in MQTTTopic if t.name.startswith("DEVICE_")]
@@ -185,6 +185,21 @@ class TestPublisher:
         topic_arg = mock_client.publish.call_args[0][0]
         assert topic_arg == MQTTTopic.CMD_SYSTEM.value
 
+    @pytest.mark.asyncio
+    async def test_publish_action_calls_correct_topic(self, publisher_with_mock_client):
+        from app.mqtt.models import DeviceActionCommand, HardwareBlock
+        pub, mock_client = publisher_with_mock_client
+        cmd = DeviceActionCommand(
+            emotion="anger",
+            anger_level=4,
+            message="Test",
+            hardware=HardwareBlock(led="red", servo="shake", speaker=3, oled=True)
+        )
+        await pub.publish_action(cmd)
+        mock_client.publish.assert_awaited_once()
+        topic_arg = mock_client.publish.call_args[0][0]
+        assert topic_arg == MQTTTopic.CMD_ACTION.value
+
 
 # ── Subscriber Routing ─────────────────────────────────────────────────────────
 
@@ -230,36 +245,47 @@ class TestMQTTService:
         mock_publisher.publish_oled = AsyncMock()
         mock_publisher.publish_audio = AsyncMock()
         mock_publisher.publish_system = AsyncMock()
+        mock_publisher.publish_action = AsyncMock()
         mocker.patch("app.services.mqtt_service.Publisher", return_value=mock_publisher)
         mocker.patch("app.services.mqtt_service.MQTTClient.get_instance", return_value=MagicMock())
         service = MQTTService()
         return service, mock_publisher
 
     @pytest.mark.asyncio
-    async def test_notify_processing_publishes_oled_and_led(self, mqtt_service_with_mock_publisher):
+    async def test_notify_processing_publishes_action(self, mqtt_service_with_mock_publisher):
         service, publisher = mqtt_service_with_mock_publisher
         await service.notify_processing()
-        publisher.publish_oled.assert_awaited_once()
-        publisher.publish_led.assert_awaited_once()
+        publisher.publish_action.assert_awaited_once()
+        cmd = publisher.publish_action.call_args[0][0]
+        assert cmd.message == "Thinking..."
+        assert cmd.hardware.led == "yellow"
+        assert cmd.hardware.servo == "center"
 
     @pytest.mark.asyncio
-    async def test_notify_response_ready_publishes_oled_audio_led(self, mqtt_service_with_mock_publisher):
+    async def test_publish_action_maps_anger_level_4(self, mqtt_service_with_mock_publisher):
         service, publisher = mqtt_service_with_mock_publisher
-        await service.notify_response_ready("Take a deep breath.")
-        publisher.publish_oled.assert_awaited_once()
-        publisher.publish_audio.assert_awaited_once()
-        publisher.publish_led.assert_awaited_once()
+        await service.publish_action(emotion="anger", anger_level=4, message="Tarik napas.")
+        publisher.publish_action.assert_awaited_once()
+        cmd = publisher.publish_action.call_args[0][0]
+        assert cmd.emotion == "anger"
+        assert cmd.anger_level == 4
+        assert cmd.hardware.led == "blink_red"
+        assert cmd.hardware.servo == "warning"
+        assert cmd.hardware.speaker == 3
 
     @pytest.mark.asyncio
-    async def test_notify_high_anger_publishes_led_and_servo(self, mqtt_service_with_mock_publisher):
+    async def test_publish_action_maps_happy(self, mqtt_service_with_mock_publisher):
         service, publisher = mqtt_service_with_mock_publisher
-        await service.notify_high_anger(anger_level=5)
-        publisher.publish_led.assert_awaited_once()
-        publisher.publish_servo.assert_awaited_once()
+        await service.publish_action(emotion="happy", anger_level=0, message="Nice work.")
+        publisher.publish_action.assert_awaited_once()
+        cmd = publisher.publish_action.call_args[0][0]
+        assert cmd.hardware.led == "blue"
+        assert cmd.hardware.servo == "none"
 
     @pytest.mark.asyncio
     async def test_publish_failure_is_swallowed_by_safe_publish(self, mqtt_service_with_mock_publisher):
         service, publisher = mqtt_service_with_mock_publisher
-        publisher.publish_led.side_effect = MQTTPublishError("broker down")
+        publisher.publish_action.side_effect = MQTTPublishError("broker down")
         # Should NOT raise — safe_publish swallows errors
         await service.notify_calm()
+

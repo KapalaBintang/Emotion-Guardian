@@ -35,35 +35,31 @@ Emotion Guardian uses an **ESP32** microcontroller as the physical execution dev
 
 ---
 
-## Firmware Architecture (Sprint 15)
+## Firmware Architecture (Sprint 17)
 
 ```
 firmware/
-├── platformio.ini          # PlatformIO build config (esp32dev, ArduinoJSON, PubSubClient)
+├── platformio.ini          # PlatformIO build config
 └── src/
-    ├── main.cpp            # State machine orchestrator (BOOT→WIFI→MQTT→READY)
+    ├── main.cpp            # State machine orchestrator
     ├── config/
-    │   └── config.h        # All constants: WiFi, MQTT, pins, timings
+    │   └── config.h        # Constants: WiFi, MQTT, pins, timings
     ├── network/
-    │   ├── wifi_manager.h
-    │   └── wifi_manager.cpp  # Non-blocking WiFi + auto-reconnect
+    │   └── wifi_manager.h / .cpp  # Non-blocking WiFi + auto-reconnect
     ├── mqtt/
-    │   ├── mqtt_client.h
-    │   └── mqtt_client.cpp   # PubSubClient wrapper, LWT, subscribe on connect
-    ├── handlers/
-    │   ├── command_handler.h
-    │   └── command_handler.cpp  # JSON parse → dispatch → ACK/error publish
-    ├── devices/
-    │   ├── led.h / led.cpp       # GPIO indicator (WS2812B in Sprint 16)
-    │   ├── servo.h / servo.cpp   # STUB (Sprint 16)
-    │   ├── oled.h / oled.cpp     # SSD1306 text display
-    │   └── speaker.h / speaker.cpp # STUB (DFPlayer in Sprint 16)
-    ├── system/
-    │   ├── logger.h / logger.cpp    # Structured [LEVEL] [module] output
-    │   └── heartbeat.h / heartbeat.cpp  # Publishes health every 10s
-    └── utils/
-        ├── json_parser.h
-        └── json_parser.cpp  # ArduinoJSON v7 wrappers
+    │   └── mqtt_manager.h / .cpp  # PubSubClient wrapper, LWT, subscribe
+    ├── engine/
+    │   └── action_engine.h / .cpp # Parses unified JSON payload and maps to hardware commands
+    ├── parser/
+    │   └── json_parser.h / .cpp   # ArduinoJSON wrapper
+    ├── drivers/
+    │   ├── led.h / .cpp          # WS2812B LED sequences
+    │   ├── servo.h / .cpp        # Servo shake/nod sequences
+    │   ├── oled.h / .cpp         # SSD1306 text display with non-blocking text scrolling
+    │   └── speaker.h / .cpp      # DFPlayer Mini mp3 playback
+    └── system/ (future/planned)
+        ├── logger.h / .cpp
+        └── heartbeat.h / .cpp
 ```
 
 ### Module Responsibilities
@@ -73,13 +69,13 @@ firmware/
 | `main.cpp` | State machine transitions, wires all modules together |
 | `config.h` | Single source of truth for all constants |
 | `WiFiManager` | Non-blocking connect + reconnect with backoff |
-| `MQTTClient` | Broker connection, LWT, topic subscription, callback routing |
-| `CommandHandler` | JSON parse, type dispatch, ACK/error publishing |
+| `MQTTManager` | Broker connection, LWT, topic subscription, callback routing |
+| `ActionEngine` | Parses unified JSON and dispatches to hardware drivers |
 | `LEDDriver` | Solid/blink patterns via `millis()` — no `delay()` |
-| `OLEDDriver` | Text display, status screen for state machine |
-| `HeartbeatService` | Device health JSON published every 10 seconds |
-| `Logger` | Timestamped structured serial output for all modules |
-| `JsonParser` | Centralised ArduinoJSON wrappers (parse, build payloads) |
+| `ServoDriver` | Non-blocking servo motion (nod, shake, continuous) |
+| `Speaker` | Serial commands to DFPlayer Mini |
+| `OLEDDriver` | Text display, status screen, horizontal message scrolling |
+| `JsonParser` | Centralised ArduinoJSON wrappers |
 
 ---
 
@@ -97,10 +93,7 @@ stateDiagram-v2
     READY --> CONNECT_MQTT : MQTT lost
     READY --> EXECUTING_COMMAND : command received
     EXECUTING_COMMAND --> READY : action complete
-    ERROR --> CONNECT_WIFI : after 5s timeout
 ```
-
-State transitions are deterministic and logged on every change. The OLED displays the current state name.
 
 ---
 
@@ -108,72 +101,44 @@ State transitions are deterministic and logged on every change. The OLED display
 
 ### Commands (Backend → ESP32)
 ```
-guardian/device/{device_id}/command/led
-guardian/device/{device_id}/command/servo
-guardian/device/{device_id}/command/oled
-guardian/device/{device_id}/command/speaker
-guardian/device/{device_id}/command/system
+emotion_guardian/device/action
+emotion_guardian/device/config
+emotion_guardian/device/update
 ```
-ESP32 subscribes to the wildcard: `guardian/device/{device_id}/command/#`
+ESP32 subscribes to: `emotion_guardian/device/#`
 
 ### Events (ESP32 → Backend)
 ```
-guardian/device/{device_id}/status       # Online/offline (retained)
-guardian/device/{device_id}/heartbeat    # Every 10 seconds
-guardian/device/{device_id}/event        # ACK after command execution
-guardian/device/{device_id}/error        # Hardware or parse errors
+emotion_guardian/device/status       # Online/offline (LWT retained)
 ```
 
-> **LWT**: On unexpected disconnect, the broker automatically publishes `{"status":"offline"}` to `guardian/device/{device_id}/status`.
+> **LWT**: On unexpected disconnect, the broker automatically publishes `offline` to `emotion_guardian/device/status`.
 
 ---
 
-## JSON Command Format
+## JSON Command Format (Unified Payload)
 
-All commands follow a consistent envelope:
-
-```json
-{ "type": "<driver>", "action": "<action>", ...driver-specific fields }
-```
-
-### LED
-```json
-{ "type": "led", "action": "set", "brightness": 255, "pattern": "blink", "duration_ms": 500 }
-{ "type": "led", "action": "off" }
-```
-
-### Servo (Sprint 16)
-```json
-{ "type": "servo", "action": "warning_shake" }
-{ "type": "servo", "action": "center" }
-```
-
-### OLED
-```json
-{ "type": "oled", "action": "display", "text": "Take a deep breath." }
-```
-
-### Speaker (Sprint 16)
-```json
-{ "type": "speaker", "action": "play_local", "payload": "calm.mp3" }
-```
-
----
-
-## Heartbeat Payload
-
-Published to `guardian/device/{device_id}/heartbeat` every 10 seconds:
+All commands are published to the `emotion_guardian/device/action` topic:
 
 ```json
 {
-  "device_id": "guardian-001",
-  "status": "online",
-  "wifi": true,
-  "mqtt": true,
-  "uptime_ms": 12345,
-  "free_heap": 210000
+  "emotion": "Anger",
+  "anger_level": 4,
+  "message": "Take a deep breath and step back.",
+  "hardware": {
+    "led": "red",
+    "servo": "shake",
+    "speaker": 2
+  }
 }
 ```
+
+The ESP32 does **NOT** compute the emotion or decide the hardware action. It blindly receives the pre-calculated hardware payload and executes the requested state.
+
+### Valid Hardware Commands
+- **LED**: "red", "green", "blue", "yellow", "orange", "purple", "blink_red", "rapid_flash_red", "off"
+- **Servo**: "shake", "warning", "danger" (continuous), "nod", "calm", "center"
+- **Speaker**: Integer track number (1-255), 0 for stop.
 
 ---
 
@@ -182,33 +147,29 @@ Published to `guardian/device/{device_id}/heartbeat` every 10 seconds:
 ```
 MQTT Broker
     ↓
-MQTTClient::loop() — PubSubClient receives message
+MQTTManager::loop()
     ↓
-onMQTTMessage(topic, payload, length)
+mqttCallback(topic, payload, length)
     ↓
-CommandHandler::handle(topic, payload, length)
+JsonParser::parse(payload)
     ↓
-JsonParser::parse(payload) — ArduinoJSON v7
+ActionEngine::execute(doc)
     ↓
-switch(doc["type"]):
-  "led"     → LEDDriver::execute(doc)
-  "servo"   → ServoDriver::execute(doc)    [STUB]
-  "oled"    → OLEDDriver::execute(doc)
-  "speaker" → SpeakerDriver::execute(doc)  [STUB]
-  default   → publishError("unknown_type")
-    ↓
-publishAck(type, success) → guardian/device/{id}/event
+  _oled.showAction(doc["emotion"], doc["anger_level"], doc["message"])
+  handleLED(doc["hardware"]["led"])
+  handleServo(doc["hardware"]["servo"])
+  handleSpeaker(doc["hardware"]["speaker"])
 ```
 
 ---
 
 ## Non-Blocking Design
 
-The firmware never calls `delay()` (except for the initial 200ms serial settle in `setup()`). Timing is managed by:
+The firmware never calls `delay()` (except for the initial serial settle in `setup()`). Timing is managed by:
 
-- `millis()` comparisons in `LEDDriver::loop()` (blink), `HeartbeatService::loop()`, `WiFiManager::loop()` (reconnect backoff), `MQTTClient::loop()` (reconnect backoff)
+- `millis()` comparisons in `loop()` methods for all drivers (`OLEDDriver`, `RGBLed`, `ServoDriver`, `WiFiManager`, `MQTTManager`).
 
-This ensures the main loop remains responsive to MQTT messages during LED animations, heartbeat publishing, and connectivity recovery simultaneously.
+This ensures the main loop remains responsive to MQTT messages during LED animations, servo movements, text scrolling, and connectivity recovery simultaneously.
 
 ---
 
@@ -216,6 +177,8 @@ This ensures the main loop remains responsive to MQTT messages during LED animat
 
 | Sprint | Scope |
 |---|---|
-| **Sprint 15** ✅ | Firmware foundation: WiFi, MQTT, state machine, dispatcher, stubs |
-| **Sprint 16** | WS2812B animations, Servo sequences, DFPlayer audio, OLED UI |
-| **Sprint 17+** | INMP441 I2S audio streaming to backend |
+| **Sprint 15** ✅ | Firmware foundation: WiFi, MQTT |
+| **Sprint 16** ✅ | Hardware bring-up: WS2812B, Servo, DFPlayer, OLED |
+| **Sprint 17** ✅ | Action Engine: Unified MQTT payload, dynamic scrolling, continuous sequences |
+| **Sprint 18+** | I2S Microphone streaming (INMP441) |
+

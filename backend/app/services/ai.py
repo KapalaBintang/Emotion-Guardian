@@ -161,6 +161,12 @@ class AIService:
                     emotion_label=emotion_result.emotion,
                     anger_level=emotion_result.level,
                 )
+                if self.mqtt:
+                    await self.mqtt.publish_action(
+                        emotion=emotion_result.emotion,
+                        anger_level=emotion_result.level,
+                        message=decision.system_message or "",
+                    )
                 return PipelineResult(
                     speech_detected=True,
                     transcript=transcript_text,
@@ -213,9 +219,11 @@ class AIService:
 
             # Deliver AI response to device hardware
             if self.mqtt:
-                await self.mqtt.notify_response_ready(llm_result.response)
-                if emotion_result.level <= 2:
-                    await self.mqtt.notify_calm()
+                await self.mqtt.publish_action(
+                    emotion=emotion_result.emotion,
+                    anger_level=emotion_result.level,
+                    message=llm_result.response,
+                )
 
             return PipelineResult(
                 speech_detected=True,

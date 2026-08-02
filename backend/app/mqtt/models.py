@@ -63,3 +63,22 @@ class ActionCompletedEvent(BaseModel):
     action_id: str
     component: str
     status: Literal["success", "failed"]
+
+
+# ── Unified Device Command ────────────────────────────────────────────────────
+
+class HardwareBlock(BaseModel):
+    """Specific hardware commands encapsulated inside the unified action command."""
+    led: str = Field(..., description="LED color/state (red, green, blue, yellow, off, blink_red, rapid_flash_red)")
+    servo: Literal["center", "shake", "nod", "none", "warning", "danger", "calm"] = "center"
+    speaker: int = Field(0, description="Track number to play on DFPlayer (1-5), 0 for none")
+    oled: bool = True
+
+
+class DeviceActionCommand(BaseModel):
+    """The unified command payload sent to the ESP32 ActionEngine."""
+    emotion: str = Field(..., description="Detected emotion label (anger, neutral, happy, sad, etc.)")
+    anger_level: int = Field(..., ge=0, le=5, description="Anger level (0-5)")
+    message: str = Field(..., description="The calming TTS/OLED message text")
+    hardware: HardwareBlock = Field(..., description="Hardware-level overrides/actions")
+

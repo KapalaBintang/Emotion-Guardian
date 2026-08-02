@@ -3,10 +3,8 @@ import logging
 from app.mqtt.client import MQTTClient
 from app.mqtt.exceptions import MQTTPublishError
 from app.mqtt.models import (
-    LEDCommand,
-    OLEDCommand,
-    ServoCommand,
-    SpeakerCommand,
+    DeviceActionCommand,
+    HardwareBlock,
     SystemCommand,
 )
 from app.mqtt.publisher import Publisher
@@ -19,7 +17,7 @@ class MQTTService:
     High-level facade exposing domain-specific MQTT operations to the AI pipeline.
 
     The AI pipeline (AIService) must not know about MQTT topics or payload
-    formats. It calls semantic methods like `notify_response_ready` and this
+    formats. It calls semantic methods like `publish_action` and this
     service translates that intent into the appropriate hardware commands.
     """
 
@@ -33,62 +31,99 @@ class MQTTService:
 
     async def notify_processing(self) -> None:
         """Show 'Thinking...' on the OLED and set LED to yellow while the LLM works."""
-        await self._safe_publish(
-            self._publisher.publish_oled, OLEDCommand(text="Thinking...", icon="hourglass")
+        action = DeviceActionCommand(
+            emotion="neutral",
+            anger_level=0,
+            message="Thinking...",
+            hardware=HardwareBlock(
+                led="yellow",
+                servo="center",
+                speaker=0,
+                oled=True
+            )
         )
-        await self._safe_publish(
-            self._publisher.publish_led, LEDCommand(color="#FFFF00", pattern="pulse")
+        await self._safe_publish(self._publisher.publish_action, action)
+
+    async def publish_action(self, emotion: str, anger_level: int, message: str) -> None:
+        """Maps emotion and anger level to hardware states and publishes unified payload."""
+        # 1. Map LED
+        led_state = "green"
+        if emotion == "anger":
+            if anger_level >= 5:
+                led_state = "rapid_flash_red"
+            elif anger_level == 4:
+                led_state = "blink_red"
+            elif anger_level == 3:
+                led_state = "red"
+            elif anger_level == 2:
+                led_state = "orange"
+            elif anger_level == 1:
+                led_state = "yellow"
+        elif emotion == "happy":
+            led_state = "blue"
+        elif emotion == "sad":
+            led_state = "purple"
+        else:
+            led_state = "green"
+
+        # 2. Map Servo
+        servo_state = "center"
+        if emotion == "anger":
+            if anger_level >= 5:
+                servo_state = "danger"
+            elif anger_level >= 3:
+                servo_state = "warning"
+        elif emotion == "neutral" and anger_level <= 2:
+            servo_state = "calm"
+        else:
+            servo_state = "none"
+
+        # 3. Map Speaker track
+        speaker_track = 0
+        if emotion == "anger":
+            if anger_level >= 5:
+                speaker_track = 4  # Critical warning
+            elif anger_level >= 3:
+                speaker_track = 3  # Warning
+            else:
+                speaker_track = 2  # Calm reminder
+        elif emotion == "neutral":
+            if anger_level == 0:
+                speaker_track = 1  # Greeting / base state
+            else:
+                speaker_track = 5  # Cooldown
+        else:
+            speaker_track = 0
+
+        action = DeviceActionCommand(
+            emotion=emotion,
+            anger_level=anger_level,
+            message=message,
+            hardware=HardwareBlock(
+                led=led_state,
+                servo=servo_state,
+                speaker=speaker_track,
+                oled=True
+            )
         )
+        await self._safe_publish(self._publisher.publish_action, action)
+        logger.info(f"Published unified action command (emotion={emotion}, level={anger_level})")
 
     async def notify_response_ready(self, response_text: str) -> None:
-        """
-        Deliver the AI response to the device:
-        1. Show response on OLED.
-        2. Play the AI response audio.
-        3. Set LED to green (calm).
-        """
-        await self._safe_publish(
-            self._publisher.publish_oled, OLEDCommand(text=response_text[:128])
-        )
-        await self._safe_publish(
-            self._publisher.publish_audio,
-            SpeakerCommand(action="play_local", payload=response_text),
-        )
-        await self._safe_publish(
-            self._publisher.publish_led, LEDCommand(color="#00FF00", pattern="solid")
-        )
+        """Deprecated: use publish_action directly. Kept for backward compatibility."""
+        await self.publish_action(emotion="neutral", anger_level=0, message=response_text)
 
     async def notify_high_anger(self, anger_level: int) -> None:
-        """
-        When anger is elevated, trigger a physical warning:
-        - LED flashes red
-        - Servo performs warning shake
-        """
-        await self._safe_publish(
-            self._publisher.publish_led,
-            LEDCommand(color="#FF0000", pattern="blink", duration_ms=5000),
-        )
-        await self._safe_publish(
-            self._publisher.publish_servo,
-            ServoCommand(action="warning_shake"),
-        )
-        logger.warning(f"High anger event published to device (level={anger_level})")
+        """Deprecated: use publish_action directly. Kept for backward compatibility."""
+        await self.publish_action(emotion="anger", anger_level=anger_level, message="High anger warning!")
 
     async def notify_calm(self) -> None:
-        """Signal device that the user has calmed down."""
-        await self._safe_publish(
-            self._publisher.publish_led, LEDCommand(color="#0000FF", pattern="solid")
-        )
-        await self._safe_publish(
-            self._publisher.publish_servo, ServoCommand(action="calm_nod")
-        )
+        """Deprecated: use publish_action directly. Kept for backward compatibility."""
+        await self.publish_action(emotion="neutral", anger_level=0, message="Calm down.")
 
     async def notify_silence_detected(self) -> None:
-        """No speech was detected — show idle state."""
-        await self._safe_publish(
-            self._publisher.publish_led,
-            LEDCommand(color="#444444", pattern="solid"),
-        )
+        """Deprecated: use publish_action directly. Kept for backward compatibility."""
+        await self.publish_action(emotion="neutral", anger_level=0, message="Silence detected.")
 
     async def publish_system(self, command: SystemCommand) -> None:
         await self._safe_publish(self._publisher.publish_system, command)
