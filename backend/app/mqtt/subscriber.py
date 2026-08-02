@@ -1,0 +1,84 @@
+import asyncio
+import json
+import logging
+
+import aiomqtt
+
+from app.mqtt.client import MQTTClient
+from app.mqtt.models import (
+    ActionCompletedEvent,
+    DeviceStatusEvent,
+    HeartbeatEvent,
+    HardwareErrorEvent,
+)
+from app.mqtt.topics import MQTTTopic
+
+logger = logging.getLogger(__name__)
+
+
+class Subscriber:
+    """
+    Listens to incoming MQTT messages from IoT devices and routes them to
+    appropriate event handlers. Callbacks are invoked asynchronously.
+    """
+
+    def __init__(self):
+        self._client = MQTTClient.get_instance()
+        self._client.register_message_callback(self._handle_message)
+
+    async def _handle_message(self, message: aiomqtt.Message) -> None:
+        """Dispatch an incoming message to the appropriate typed handler."""
+        topic = str(message.topic)
+        try:
+            payload = json.loads(message.payload)
+        except (json.JSONDecodeError, ValueError):
+            logger.warning(f"Received malformed payload on topic {topic}")
+            return
+
+        match topic:
+            case MQTTTopic.DEVICE_STATUS.value:
+                await self._on_device_status(payload)
+            case MQTTTopic.DEVICE_HEARTBEAT.value:
+                await self._on_heartbeat(payload)
+            case MQTTTopic.DEVICE_EVENTS.value:
+                await self._on_device_event(payload)
+            case MQTTTopic.DEVICE_LOGS.value:
+                await self._on_device_log(payload)
+            case _:
+                logger.debug(f"Unhandled topic: {topic}")
+
+    async def _on_device_status(self, payload: dict) -> None:
+        try:
+            event = DeviceStatusEvent.model_validate(payload)
+            logger.info(
+                f"Device status: {event.status} | uptime={event.uptime_s}s | "
+                f"wifi={event.wifi_rssi}dBm | heap={event.free_heap}B"
+            )
+        except Exception as e:
+            logger.error(f"Invalid DeviceStatusEvent payload: {e}")
+
+    async def _on_heartbeat(self, payload: dict) -> None:
+        try:
+            event = HeartbeatEvent.model_validate(payload)
+            logger.debug(f"Received heartbeat at {event.timestamp}")
+        except Exception as e:
+            logger.error(f"Invalid HeartbeatEvent payload: {e}")
+
+    async def _on_device_event(self, payload: dict) -> None:
+        """Route generic device events — errors or action completions."""
+        try:
+            if "error_code" in payload:
+                event = HardwareErrorEvent.model_validate(payload)
+                logger.error(
+                    f"Hardware error on {event.component}: [{event.error_code}] {event.message}"
+                )
+            else:
+                event = ActionCompletedEvent.model_validate(payload)
+                logger.info(
+                    f"Action {event.action_id} on {event.component}: {event.status}"
+                )
+        except Exception as e:
+            logger.error(f"Invalid device event payload: {e}")
+
+    async def _on_device_log(self, payload: dict) -> None:
+        logger.info(f"[ESP32 LOG] {payload.get('message', payload)}")

@@ -7,6 +7,8 @@ from app.api.routes import health, interaction
 from app.audio.exceptions import AudioError
 from app.emotion.exceptions import EmotionDetectionError
 from app.llm.exceptions import LLMError, LLMRateLimitError
+from app.mqtt.client import MQTTClient
+from app.mqtt.subscriber import Subscriber
 from app.schemas.api import ErrorResponse
 from app.utils.logger import setup_logging
 
@@ -18,8 +20,16 @@ async def lifespan(app: FastAPI):
     import logging
     logger = logging.getLogger(__name__)
     logger.info("Starting Emotion Guardian API")
+
+    # Initialise MQTT — subscriber registers callbacks before the client connects
+    subscriber = Subscriber()
+    mqtt_client = MQTTClient.get_instance()
+    await mqtt_client.start()
+
     yield
+
     logger.info("Shutting down Emotion Guardian API")
+    await mqtt_client.stop()
 
 
 app = FastAPI(

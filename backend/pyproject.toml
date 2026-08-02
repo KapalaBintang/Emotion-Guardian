@@ -5,6 +5,7 @@ description = "AI-powered IoT assistant to regulate anger in real time"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "aiomqtt>=2.3.0",
     "alembic>=1.14.0",
     "asyncpg>=0.30.0",
     "fastapi>=0.139.0",

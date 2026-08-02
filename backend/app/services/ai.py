@@ -1,18 +1,20 @@
 import logging
 import os
 import time
+import uuid
 from pathlib import Path
+
+from fastapi import HTTPException
 
 from app.audio.endpoint import EndpointDetector
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
 from app.emotion.base import BaseEmotionEngine
 from app.llm.base import LLMProvider
-from app.services.decision import DecisionEngine
 from app.schemas.pipeline import PipelineResult
+from app.services.decision import DecisionEngine
 from app.services.memory import MemoryService
-from fastapi import HTTPException
-import uuid
+from app.services.mqtt_service import MQTTService
 
 from time import perf_counter
 
@@ -33,10 +35,15 @@ class AIService:
         emotion_engine: BaseEmotionEngine,
         decision_engine: DecisionEngine,
         llm: LLMProvider,
+        mqtt_service: MQTTService | None = None,
     ) -> None:
         """
         Initialises AIService via dependency injection.
         No component is constructed here — callers supply concrete instances.
+
+        Args:
+            mqtt_service: Optional MQTT facade. When None, all hardware
+                          notifications are silently skipped.
         """
         self.endpoint_detector = endpoint_detector
         self.vad = vad
@@ -44,6 +51,7 @@ class AIService:
         self.emotion_engine = emotion_engine
         self.decision_engine = decision_engine
         self.llm = llm
+        self.mqtt = mqtt_service
 
     async def process_interaction(
         self,
@@ -140,6 +148,10 @@ class AIService:
 
             timings["Decision Engine"] = perf_counter() - step
 
+            # Notify device of high anger before LLM response
+            if emotion_result.level >= 4 and self.mqtt:
+                await self.mqtt.notify_high_anger(emotion_result.level)
+
             if decision.system_action == "block_llm":
                 logger.info("Pipeline short-circuited: LLM blocked by DecisionEngine.")
                 await memory_service.log_interaction(
@@ -161,6 +173,10 @@ class AIService:
 
             # Fetch history before LLM
             history = await memory_service.get_conversation_history(conversation.id, limit=20)
+
+            # Signal device that AI is thinking
+            if self.mqtt:
+                await self.mqtt.notify_processing()
 
             # Step 6: LLM Generation
             step = perf_counter()
@@ -194,6 +210,12 @@ class AIService:
                 emotion_label=emotion_result.emotion,
                 anger_level=emotion_result.level,
             )
+
+            # Deliver AI response to device hardware
+            if self.mqtt:
+                await self.mqtt.notify_response_ready(llm_result.response)
+                if emotion_result.level <= 2:
+                    await self.mqtt.notify_calm()
 
             return PipelineResult(
                 speech_detected=True,

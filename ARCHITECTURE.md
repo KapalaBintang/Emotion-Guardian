@@ -20,9 +20,14 @@ graph TD
     DecisionEngine -.->|Level >= 5| BlockLLM[Short-Circuit LLM]
     BlockLLM -.-> AIService
 
-    AIService --> API
-    API --> |Async Background| DB[(PostgreSQL)]
-    API --> |Response| Client([Client/Hardware])
+    LLM --> MQTTService[MQTT Service]
+    MQTTService --> MQTTClient[MQTT Client]
+    MQTTClient <-->|Publish / Subscribe| Broker[(MQTT Broker)]
+    Broker <-->|guardian/#| ESP32([ESP32 Device])
+
+    AIService --> DB[(PostgreSQL)]
+    AIService --> |Response| API
+    API --> Client([HTTP Client])
 ```
 
 ## Frontend
@@ -89,21 +94,94 @@ The AI Pipeline is managed by `app/services/ai.py` (`AIService`).
    - Level 5: Triggers a `block_llm` system action. The LLM is skipped entirely, and a deterministic warning message is generated.
 5. **LLM**: If not blocked, the LLM generates a response based on the transcript, emotion context, and decision rules.
 
-## MQTT & ESP32 (Future)
-The system is designed to seamlessly integrate with an IoT edge device. The backend will eventually publish states to an MQTT broker.
+## MQTT & ESP32 Integration (Sprint 14)
+
+The MQTT communication layer is now fully implemented, enabling bidirectional communication with IoT hardware (ESP32).
+
+### Architecture
+
+```
+app/
+├── mqtt/
+│   ├── __init__.py
+│   ├── client.py        # Singleton MQTTClient (auto-reconnect)
+│   ├── exceptions.py    # MQTTError, MQTTPublishError, …
+│   ├── models.py        # Pydantic command & event models
+│   ├── publisher.py     # Publisher abstraction (typed publish_* methods)
+│   ├── subscriber.py    # Async subscriber loop with message routing
+│   └── topics.py        # MQTTTopic enum (centralised topic registry)
+services/
+│   └── mqtt_service.py  # MQTTService facade — the ONLY entry point for AI code
+```
+
+### Topic Hierarchy
+
+| Topic | Direction | Purpose |
+|---|---|---|
+| `guardian/led` | Backend → ESP32 | Control RGB LED |
+| `guardian/servo` | Backend → ESP32 | Control servo motor |
+| `guardian/oled` | Backend → ESP32 | Display text on OLED |
+| `guardian/audio` | Backend → ESP32 | Play audio from speaker |
+| `guardian/system` | Backend → ESP32 | System commands (reboot, ping) |
+| `guardian/device/status` | ESP32 → Backend | Device online/offline/error |
+| `guardian/device/heartbeat` | ESP32 → Backend | Periodic keepalive |
+| `guardian/device/events` | ESP32 → Backend | Action completion / hardware errors |
+| `guardian/device/log` | ESP32 → Backend | ESP32 log messages |
+
+### Publish Flow
 
 ```mermaid
 sequenceDiagram
-    participant ESP32
-    participant MQTT Broker
-    participant FastAPI
-    
-    ESP32->>FastAPI: POST /api/v1/interact (Audio)
-    FastAPI-->>ESP32: JSON Response (Response, Level)
-    FastAPI->>MQTT Broker: Publish topic `device/led` (Color based on Level)
-    MQTT Broker->>ESP32: Receive LED state
-    ESP32->>ESP32: Change WS2812 Color
+    participant AI as AIService
+    participant MQTT as MQTTService
+    participant Pub as Publisher
+    participant Broker as MQTT Broker
+    participant ESP as ESP32
+
+    AI->>MQTT: notify_processing()
+    MQTT->>Pub: publish_oled(OLEDCommand(text="Thinking..."))
+    MQTT->>Pub: publish_led(LEDCommand(color="yellow", pattern="pulse"))
+    Pub->>Broker: guardian/oled + guardian/led
+    Broker->>ESP: Receive & render
+
+    AI->>MQTT: notify_response_ready(text)
+    MQTT->>Pub: publish_oled + publish_audio + publish_led(green)
+    Pub->>Broker: guardian/oled + guardian/audio + guardian/led
+    Broker->>ESP: Render text, play audio, show green LED
 ```
+
+### Subscribe Flow
+
+```mermaid
+sequenceDiagram
+    participant ESP as ESP32
+    participant Broker as MQTT Broker
+    participant Sub as Subscriber
+    participant Log as Logger
+
+    ESP->>Broker: guardian/device/heartbeat {"timestamp": 1700000000}
+    Broker->>Sub: deliver message
+    Sub->>Log: [DEBUG] Received heartbeat at 1700000000
+
+    ESP->>Broker: guardian/device/events {"component":"servo", "error_code":42}
+    Broker->>Sub: deliver message
+    Sub->>Log: [ERROR] Hardware error on servo: [42] Motor stall
+```
+
+### High-Anger Physical Response
+
+When `anger_level >= 4`, `AIService` calls `mqtt.notify_high_anger()` **before** the LLM generates a response, giving the device time to signal the user:
+- LED flashes **red** for 5 seconds
+- Servo performs a **warning shake**
+
+### Adding Future Hardware
+
+To add a new hardware component without modifying `AIService`:
+1. Add a new `FooCommand` Pydantic model to `app/mqtt/models.py`.
+2. Add a topic constant to `MQTTTopic` in `app/mqtt/topics.py`.
+3. Add `publish_foo(command: FooCommand)` to `app/mqtt/publisher.py`.
+4. Add a semantic method to `app/services/mqtt_service.py`.
+5. `AIService` calls only the semantic method — zero changes required to the AI pipeline.
 
 ## Folder Structure
 Refer to `AGENTS.md` for the exact file and folder structure.
@@ -112,4 +190,5 @@ Refer to `AGENTS.md` for the exact file and folder structure.
 - Managed locally via `.venv` and `uv` package manager.
 - Environment variables are sourced from `.env`.
 - Database runs locally on standard port 5432.
+- MQTT broker can be configured via `MQTT_HOST`, `MQTT_PORT` etc. in `.env` (defaults to `localhost:1883`).
 - (Future) Will be containerized using Docker and `docker-compose` for easy production rollout.

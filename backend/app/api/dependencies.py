@@ -16,6 +16,7 @@ from app.llm.openrouter import OpenRouterService
 from app.services.ai import AIService
 from app.services.decision import DecisionEngine
 from app.services.memory import MemoryService
+from app.services.mqtt_service import MQTTService
 
 
 @lru_cache(maxsize=1)
@@ -56,6 +57,7 @@ def get_ai_service() -> AIService:
         emotion_engine=HeuristicEmotionEngine(),
         decision_engine=DecisionEngine(),
         llm=OpenRouterService(),
+        mqtt_service=MQTTService(),
     )
 
 

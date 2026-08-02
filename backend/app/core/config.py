@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     # App
     log_level: str = "INFO"
 
+    # MQTT
+    mqtt_host: str = "localhost"
+    mqtt_port: int = 1883
+    mqtt_username: str | None = None
+    mqtt_password: str | None = None
+    mqtt_keepalive: int = 60
+    mqtt_tls: bool = False
+    mqtt_client_id: str = "emotion_guardian_backend"
+    mqtt_qos: int = 1
+    mqtt_retain: bool = False
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
