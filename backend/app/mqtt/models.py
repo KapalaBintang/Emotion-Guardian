@@ -48,7 +48,12 @@ class DeviceStatusEvent(BaseModel):
 
 class HeartbeatEvent(BaseModel):
     """Periodic heartbeat emitted by the device."""
-    timestamp: int
+    device_id: str
+    status: str
+    wifi: bool
+    mqtt: bool
+    uptime_ms: int
+    free_heap: int
 
 
 class HardwareErrorEvent(BaseModel):

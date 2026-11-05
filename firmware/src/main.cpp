@@ -8,26 +8,27 @@
 #include <WiFi.h>
 
 #include "config/config.h"
-#include "drivers/oled.h"
+#include "drivers/display/display_factory.h"
+#include "drivers/display/display_base.h"
 #include "drivers/rgb_led.h"
 #include "drivers/servo_driver.h"
 #include "drivers/speaker.h"
 #include "wifi/wifi_manager.h"
-#include "mqtt/mqtt_manager.h"
+#include "mqtt/mqtt_client.h"
 #include "parser/json_parser.h"
 #include "engine/action_engine.h"
 
 // ── Singleton Instances ──────────────────────────────────────────────────────
-static OLEDDriver   oled(Config::OLED_WIDTH, Config::OLED_HEIGHT, Config::OLED_ADDR);
+static DisplayBase* display = DisplayFactory::create();
 static RGBLed       led(Config::PIN_LED, Config::NUM_LEDS, Config::LED_BRIGHTNESS);
 static ServoDriver  servo(Config::PIN_SERVO, Config::SERVO_MIN_US, Config::SERVO_MAX_US);
 static Speaker      speaker;
 
-static ActionEngine actionEngine(oled, led, servo, speaker);
+static ActionEngine actionEngine(display, led, servo, speaker);
 
-static WifiManager  wifiManager;
+static WiFiManager  wifiManager;
 static WiFiClient   espClient;
-static MQTTManager  mqttManager(espClient);
+static MQTTClient  mqttClient(espClient);
 
 // ── MQTT Callback ───────────────────────────────────────────────────────────
 void mqttCallback(char* topic, uint8_t* payload, unsigned int length) {
@@ -64,27 +65,27 @@ void setup() {
     Wire.begin(Config::PIN_SDA, Config::PIN_SCL);
 
     // Initialise Drivers
-    oled.begin();
+    if (display) display->begin();
     led.begin();
     servo.begin();
     speaker.begin(Serial2, Config::DFPLAYER_VOLUME);
 
-    oled.showMessage("Booting...", "Connecting WiFi");
+    if (display) display->showMessage("Booting...", "Connecting WiFi");
     
     // Setup WiFi
     wifiManager.begin(Config::WIFI_SSID, Config::WIFI_PASSWORD);
 
     // Setup MQTT
-    mqttManager.setCallback(mqttCallback);
-    mqttManager.begin(
-        Config::MQTT_BROKER,
+    mqttClient.setCallback(mqttCallback);
+    mqttClient.begin(
+        Config::MQTT_HOST,
         Config::MQTT_PORT,
-        Config::MQTT_USER,
-        Config::MQTT_PASS,
-        Config::MQTT_CLIENT_ID
+        Config::MQTT_USERNAME,
+        Config::MQTT_PASSWORD,
+        Config::DEVICE_ID
     );
     
-    oled.showMessage("Ready", "Waiting for commands");
+    if (display) display->showMessage("Ready", "Waiting for commands");
     led.green(); // Base state
 }
 
@@ -92,10 +93,10 @@ void setup() {
 void loop() {
     // 1. Connectivity Tick
     wifiManager.loop();
-    mqttManager.loop(wifiManager.isConnected());
+    mqttClient.loop(wifiManager.isConnected());
 
     // 2. Hardware Non-blocking Tick
-    oled.loop();
+    if (display) display->loop();
     led.loop();
     servo.loop();
 }

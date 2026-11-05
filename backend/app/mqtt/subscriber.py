@@ -60,7 +60,11 @@ class Subscriber:
     async def _on_heartbeat(self, payload: dict) -> None:
         try:
             event = HeartbeatEvent.model_validate(payload)
-            logger.debug(f"Received heartbeat at {event.timestamp}")
+            logger.debug(
+                f"Heartbeat from {event.device_id} | status={event.status} | "
+                f"uptime={event.uptime_ms}ms | heap={event.free_heap}B | "
+                f"wifi={event.wifi} | mqtt={event.mqtt}"
+            )
         except Exception as e:
             logger.error(f"Invalid HeartbeatEvent payload: {e}")
 

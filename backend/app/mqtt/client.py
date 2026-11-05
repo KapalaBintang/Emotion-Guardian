@@ -61,7 +61,7 @@ class MQTTClient:
                     username=settings.mqtt_username,
                     password=settings.mqtt_password,
                     keepalive=settings.mqtt_keepalive,
-                    client_id=settings.mqtt_client_id,
+                    identifier=settings.mqtt_client_id,
                     tls_params=aiomqtt.TLSParameters() if settings.mqtt_tls else None,
                 ) as client:
                     self.client = client
@@ -69,8 +69,7 @@ class MQTTClient:
                     logger.info("MQTT connected")
                     
                     # Subscribe to all device events
-                    # We assume any incoming data uses the `guardian/device/` prefix
-                    await client.subscribe("guardian/device/#", qos=settings.mqtt_qos)
+                    await client.subscribe("emotion_guardian/device/#", qos=settings.mqtt_qos)
                     
                     async for message in client.messages:
                         for cb in self._callbacks:

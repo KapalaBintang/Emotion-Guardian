@@ -94,9 +94,9 @@ The AI Pipeline is managed by `app/services/ai.py` (`AIService`).
    - Level 5: Triggers a `block_llm` system action. The LLM is skipped entirely, and a deterministic warning message is generated.
 5. **LLM**: If not blocked, the LLM generates a response based on the transcript, emotion context, and decision rules.
 
-## MQTT & ESP32 Integration (Sprint 14)
+## MQTT & ESP32 Integration (Sprint 14+)
 
-The MQTT communication layer is now fully implemented, enabling bidirectional communication with IoT hardware (ESP32).
+The MQTT communication layer is fully implemented and debugged, enabling bidirectional communication with IoT hardware (ESP32).
 
 ### Architecture
 
@@ -104,29 +104,45 @@ The MQTT communication layer is now fully implemented, enabling bidirectional co
 app/
 ├── mqtt/
 │   ├── __init__.py
-│   ├── client.py        # Singleton MQTTClient (auto-reconnect)
+│   ├── client.py        # Singleton MQTTClient (auto-reconnect, subscribes emotion_guardian/device/#)
 │   ├── exceptions.py    # MQTTError, MQTTPublishError, …
 │   ├── models.py        # Pydantic command & event models
-│   ├── publisher.py     # Publisher abstraction (typed publish_* methods)
+│   ├── publisher.py     # Publisher abstraction (publish_action, publish_system)
 │   ├── subscriber.py    # Async subscriber loop with message routing
 │   └── topics.py        # MQTTTopic enum (centralised topic registry)
 services/
 │   └── mqtt_service.py  # MQTTService facade — the ONLY entry point for AI code
 ```
 
+### Unified Command Flow
+
+All hardware is driven by a **single unified `DeviceActionCommand`** payload published to one topic. The ESP32 `ActionEngine` reads `emotion`, `anger_level`, `message`, and the `hardware` block and dispatches to each driver.
+
+```json
+{
+  "emotion": "anger",
+  "anger_level": 4,
+  "message": "Take a breath.",
+  "hardware": {
+    "led": "blink_red",
+    "servo": "warning",
+    "speaker": 3,
+    "oled": true
+  }
+}
+```
+
 ### Topic Hierarchy
 
 | Topic | Direction | Purpose |
 |---|---|---|
-| `guardian/led` | Backend → ESP32 | Control RGB LED |
-| `guardian/servo` | Backend → ESP32 | Control servo motor |
-| `guardian/oled` | Backend → ESP32 | Display text on OLED |
-| `guardian/audio` | Backend → ESP32 | Play audio from speaker |
-| `guardian/system` | Backend → ESP32 | System commands (reboot, ping) |
-| `guardian/device/status` | ESP32 → Backend | Device online/offline/error |
-| `guardian/device/heartbeat` | ESP32 → Backend | Periodic keepalive |
-| `guardian/device/events` | ESP32 → Backend | Action completion / hardware errors |
-| `guardian/device/log` | ESP32 → Backend | ESP32 log messages |
+| `emotion_guardian/device/action` | Backend → ESP32 | Unified hardware command (LED + servo + speaker + OLED) |
+| `emotion_guardian/device/system` | Backend → ESP32 | System commands (reboot, ping, deep_sleep) |
+| `emotion_guardian/device/config` | Backend → ESP32 | Runtime config updates |
+| `emotion_guardian/device/status` | ESP32 → Backend | Device online/offline (JSON) |
+| `emotion_guardian/device/heartbeat` | ESP32 → Backend | Periodic keepalive (device_id, uptime_ms, free_heap) |
+| `emotion_guardian/device/event` | ESP32 → Backend | Action ACK / hardware errors |
+| `emotion_guardian/device/log` | ESP32 → Backend | ESP32 log messages |
 
 ### Publish Flow
 
@@ -139,15 +155,14 @@ sequenceDiagram
     participant ESP as ESP32
 
     AI->>MQTT: notify_processing()
-    MQTT->>Pub: publish_oled(OLEDCommand(text="Thinking..."))
-    MQTT->>Pub: publish_led(LEDCommand(color="yellow", pattern="pulse"))
-    Pub->>Broker: guardian/oled + guardian/led
-    Broker->>ESP: Receive & render
+    MQTT->>Pub: publish_action(DeviceActionCommand(emotion="neutral", led="yellow"))
+    Pub->>Broker: emotion_guardian/device/action
+    Broker->>ESP: ActionEngine.execute() → LED yellow, OLED "Thinking..."
 
-    AI->>MQTT: notify_response_ready(text)
-    MQTT->>Pub: publish_oled + publish_audio + publish_led(green)
-    Pub->>Broker: guardian/oled + guardian/audio + guardian/led
-    Broker->>ESP: Render text, play audio, show green LED
+    AI->>MQTT: publish_action(emotion, anger_level, message)
+    MQTT->>Pub: publish_action(DeviceActionCommand(...))
+    Pub->>Broker: emotion_guardian/device/action
+    Broker->>ESP: ActionEngine.execute() → LED + servo + speaker + OLED
 ```
 
 ### Subscribe Flow
@@ -159,11 +174,11 @@ sequenceDiagram
     participant Sub as Subscriber
     participant Log as Logger
 
-    ESP->>Broker: guardian/device/heartbeat {"timestamp": 1700000000}
+    ESP->>Broker: emotion_guardian/device/heartbeat {"device_id":"guardian-001","uptime_ms":12000,...}
     Broker->>Sub: deliver message
-    Sub->>Log: [DEBUG] Received heartbeat at 1700000000
+    Sub->>Log: [DEBUG] Heartbeat from guardian-001 | uptime=12000ms | heap=200000B
 
-    ESP->>Broker: guardian/device/events {"component":"servo", "error_code":42}
+    ESP->>Broker: emotion_guardian/device/event {"component":"servo","error_code":42,"message":"Motor stall"}
     Broker->>Sub: deliver message
     Sub->>Log: [ERROR] Hardware error on servo: [42] Motor stall
 ```
@@ -171,8 +186,8 @@ sequenceDiagram
 ### High-Anger Physical Response
 
 When `anger_level >= 4`, `AIService` calls `mqtt.notify_high_anger()` **before** the LLM generates a response, giving the device time to signal the user:
-- LED flashes **red** for 5 seconds
-- Servo performs a **warning shake**
+- LED: `blink_red` (level 4) or `rapid_flash_red` (level 5)
+- Servo: `warning` shake (level 3–4) or `danger` continuous shake (level 5)
 
 ### Adding Future Hardware
 
