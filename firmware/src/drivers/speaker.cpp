@@ -2,19 +2,31 @@
 #include "../config/config.h"
 
 bool Speaker::begin(HardwareSerial& serial, uint8_t volume) {
-    serial.begin(9600);
-    // DFPlayer needs time to initialise — blocking only during setup()
-    uint32_t wait = millis() + Config::DFPLAYER_INIT_WAIT_MS;
-    while (millis() < wait) { yield(); }
+    // Explicitly configure RX and TX pins for ESP32 UART
+    // ESP32 RX = GPIO 17 (from DFPlayer TX)
+    // ESP32 TX = GPIO 16 (to DFPlayer RX)
+    serial.begin(9600, SERIAL_8N1, Config::PIN_DFPLAYER_RX, Config::PIN_DFPLAYER_TX);
+    
+    // DFPlayer needs time to boot up SD card & internal DSP
+    delay(1000);
 
-    if (!_player.begin(serial)) {
+    // Use isACK=false (one-way non-blocking mode) to ensure compatibility with clone DFPlayer chips
+    // and avoid any blocking/hanging while waiting for ACK packets.
+    bool ok = _player.begin(serial, /*isACK=*/false, /*doReset=*/false);
+
+    if (!ok) {
         Serial.println("[ERROR] [Speaker] DFPlayer not detected — check wiring & SD card");
         _ready = false;
         return false;
     }
 
-    _player.volume(volume);
     _ready = true;
+    delay(200);
+    _player.outputDevice(DFPLAYER_DEVICE_SD);
+    delay(200);
+    _player.volume(volume);
+    delay(100);
+
     Serial.println("[INFO] [Speaker] DFPlayer ready, volume=" + String(volume));
     return true;
 }
@@ -24,8 +36,12 @@ void Speaker::play(uint8_t track) {
         Serial.println("[WARN] [Speaker] Not ready — cannot play track " + String(track));
         return;
     }
-    _player.play(track);
     Serial.println("[INFO] [Speaker] Playing track " + String(track));
+    
+    // Send both playMp3Folder and standard play to support both /mp3/0001.mp3 and root 0001.mp3
+    _player.playMp3Folder(track);
+    delay(50);
+    _player.play(track);
 }
 
 void Speaker::stop() {

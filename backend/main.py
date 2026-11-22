@@ -1,9 +1,10 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import health, interaction
+from app.api.routes import health, interaction, dashboard
 from app.audio.exceptions import AudioError
 from app.emotion.exceptions import EmotionDetectionError
 from app.llm.exceptions import LLMError, LLMRateLimitError
@@ -37,6 +38,14 @@ app = FastAPI(
     description="AI-powered IoT assistant to regulate anger in real time",
     version="0.1.0",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -89,3 +98,4 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
 
 app.include_router(health.router, tags=["Health"])
 app.include_router(interaction.router, prefix="/api/v1", tags=["Interaction"])
+app.include_router(dashboard.router, prefix="/api/v1", tags=["Dashboard"])

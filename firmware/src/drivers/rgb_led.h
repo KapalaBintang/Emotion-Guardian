@@ -22,6 +22,9 @@ public:
     void green();
     void blue();
     void white();
+    void yellow();
+    void orange();
+    void purple();
     void off();
     void setColor(CRGB color);
 

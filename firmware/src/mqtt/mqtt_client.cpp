@@ -1,12 +1,14 @@
 #include "mqtt_client.h"
 #include "../system/logger.h"
 #include "../config/config.h"
+#include <WiFi.h>
 #include <WiFiClient.h>
 
 static const char* TAG = "MQTT";
 
 MQTTClient::MQTTClient(WiFiClient& netClient) {
     _client = new PubSubClient(netClient);
+    _client->setBufferSize(2048);
 }
 
 MQTTClient::~MQTTClient() {
@@ -83,11 +85,15 @@ void MQTTClient::connect() {
 void MQTTClient::onConnect() {
     LOG_INFO(TAG, "Connected to broker");
 
-    // Publish online status
-    String onlinePayload = String("{\"device_id\":\"") + _clientId + "\",\"status\":\"online\"}";
+    // Publish online status with telemetry
+    String onlinePayload = String("{\"device_id\":\"") + _clientId + 
+                           "\",\"status\":\"online\"" +
+                           ",\"uptime_s\":" + String(millis() / 1000) +
+                           ",\"wifi_rssi\":" + String(WiFi.RSSI()) +
+                           ",\"free_heap\":" + String(ESP.getFreeHeap()) + "}";
     publish(Config::TOPIC_STATUS, onlinePayload.c_str(), true);
 
     // Subscribe to commands
-    _client->subscribe(Config::TOPIC_CMD_WILDCARD);
-    LOG_INFO(TAG, String("Subscribed to ") + Config::TOPIC_CMD_WILDCARD);
+    _client->subscribe(Config::TOPIC_CMD_ACTION);
+    LOG_INFO(TAG, String("Subscribed to ") + Config::TOPIC_CMD_ACTION);
 }

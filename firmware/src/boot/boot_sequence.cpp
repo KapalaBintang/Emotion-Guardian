@@ -1,10 +1,10 @@
 #include "boot_sequence.h"
 
-void BootSequence::run(OLEDDriver& oled, RGBLed& led, ServoDriver& servo, Speaker& speaker) {
+void BootSequence::run(DisplayBase* display, RGBLed& led, ServoDriver& servo, Speaker& speaker) {
 
-    // ── 1. OLED: boot screen ────────────────────────────────────────────────
-    oled.showBoot();
-    Serial.println("[INFO] [Boot] OLED boot screen displayed");
+    // ── 1. Display: boot screen ────────────────────────────────────────────────
+    if (display) display->showBoot();
+    Serial.println("[INFO] [Boot] Display boot screen displayed");
 
     // ── 2. LED: blue breathe for ~2.5 seconds ──────────────────────────────
     led.breathe(CRGB::Blue);
@@ -34,7 +34,7 @@ void BootSequence::run(OLEDDriver& oled, RGBLed& led, ServoDriver& servo, Speake
     }
 
     // ── 5. Ready state ───────────────────────────────────────────────────────
-    oled.showStatus("READY");
+    if (display) display->showStatus("READY");
     led.green();
     Serial.println("[INFO] [Boot] Boot sequence complete");
 }

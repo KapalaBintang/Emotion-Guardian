@@ -14,6 +14,7 @@ class InteractionRequest(BaseModel):
         description="Duration to record in seconds (1–30).",
     )
     user_id: uuid.UUID = Field(
+        default_factory=lambda: uuid.UUID("1be481c6-b6c9-450b-870e-cf03fba9123f"),
         description="Identifier for the user initiating the interaction.",
     )
 

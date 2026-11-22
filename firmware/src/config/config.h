@@ -9,15 +9,15 @@
 namespace Config {
 
 // ── Network ──────────────────────────────────────────────────────────────────
-constexpr const char* WIFI_SSID     = "IC";
-constexpr const char* WIFI_PASSWORD = "Shofwanz2405";
+constexpr const char* WIFI_SSID     = "Infinix NOTE 40 Pro 5G";
+constexpr const char* WIFI_PASSWORD = "awok8kali";
 
 // WiFi reconnect back-off (ms)
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr uint32_t WIFI_RECONNECT_DELAY_MS = 3000;
 
 // ── MQTT ─────────────────────────────────────────────────────────────────────
-constexpr const char* MQTT_HOST     = "192.168.1.100";   // broker IP / hostname
+constexpr const char* MQTT_HOST     = "10.168.77.180";   // broker IP / hostname
 constexpr uint16_t   MQTT_PORT     = 1883;
 constexpr const char* MQTT_USERNAME = "";                 // leave empty if none
 constexpr const char* MQTT_PASSWORD = "";
@@ -43,24 +43,54 @@ constexpr const char* TOPIC_WILL       = "emotion_guardian/device/status";  // L
 constexpr uint32_t HEARTBEAT_INTERVAL_MS = 10000;  // 10 seconds
 
 // ── Hardware Pins ─────────────────────────────────────────────────────────────
-// WS2812B NeoPixel data line (Sprint 16: updated from GPIO13)
-constexpr uint8_t PIN_LED = 18;
+// WS2812B NeoPixel data line (Moved from 18 to 13 to avoid conflict with TFT SCL)
+constexpr uint8_t PIN_LED = 13;
 
-// Servo PWM (Sprint 16: updated from GPIO12)
-constexpr uint8_t PIN_SERVO = 19;
+// Servo PWM (Moved from 19 to 12 to avoid conflict with TFT K1)
+constexpr uint8_t PIN_SERVO = 12;
 
-// OLED I2C (SSD1306)
+// ── 1.3" Color TFT ST7789 (240x240) + Buttons ────────────────────────────────
+constexpr uint8_t PIN_TFT_SCL = 18;  // SPI Clock (SCK)
+constexpr uint8_t PIN_TFT_SDA = 23;  // SPI Data (MOSI)
+constexpr uint8_t PIN_TFT_DC  = 22;  // Data / Command
+constexpr uint8_t PIN_TFT_RES = 21;  // Reset
+constexpr int8_t  PIN_TFT_CS  = -1;  // No CS on 1.3" 7-pin/11-pin module (tied to GND)
+
+// TFT Dimensions
+constexpr uint16_t SCREEN_TFT_WIDTH  = 240;
+constexpr uint16_t SCREEN_TFT_HEIGHT = 240;
+
+// Buttons on TFT module (active LOW with internal pull-up)
+constexpr uint8_t PIN_BTN_K1  = 19;
+constexpr uint8_t PIN_BTN_K2  = 4;
+constexpr uint8_t PIN_BTN_K3  = 5;
+constexpr uint8_t PIN_BTN_K4  = 15;
+
+// Legacy OLED I2C (SSD1306) pins
 constexpr uint8_t PIN_SDA = 21;
 constexpr uint8_t PIN_SCL = 22;
 
 // DFPlayer Mini UART
+// D16 (GPIO 16) ESP32 -> RX DFPlayer (ESP TX)
+// D17 (GPIO 17) ESP32 -> TX DFPlayer (ESP RX)
 constexpr uint8_t PIN_DFPLAYER_TX = 16;
 constexpr uint8_t PIN_DFPLAYER_RX = 17;
+
+// ── Display Configurations ──────────────────────────────────────────────────────
+enum class DisplayType { OLED, LCD, TFT };
+
+// --> CHANGE THIS TO SWITCH DISPLAY HARDWARE <--
+constexpr DisplayType DISPLAY_TYPE = DisplayType::TFT;
 
 // OLED dimensions
 constexpr uint8_t OLED_WIDTH  = 128;
 constexpr uint8_t OLED_HEIGHT = 64;
 constexpr uint8_t OLED_ADDR   = 0x3C;
+
+// LCD configuration
+constexpr uint8_t LCD_ADDR    = 0x27; // Fallback is usually 0x3F
+constexpr uint8_t LCD_COLS    = 16;
+constexpr uint8_t LCD_ROWS    = 2;
 
 // ── WS2812B ───────────────────────────────────────────────────────────────────
 constexpr uint8_t  NUM_LEDS       = 8;    // Number of LEDs in the ring/strip
@@ -72,7 +102,7 @@ constexpr uint16_t SERVO_MAX_US = 2400;  // Maximum pulse width (µs)
 constexpr uint16_t SERVO_CENTER = 90;    // Center angle (degrees)
 
 // ── DFPlayer Mini ─────────────────────────────────────────────────────────────
-constexpr uint8_t  DFPLAYER_VOLUME       = 20;    // Default volume (0-30)
+constexpr uint8_t  DFPLAYER_VOLUME       = 25;    // Default volume (0-30)
 constexpr uint32_t DFPLAYER_INIT_WAIT_MS = 1500;  // Startup wait (ms)
 
 // ── Misc ─────────────────────────────────────────────────────────────────────

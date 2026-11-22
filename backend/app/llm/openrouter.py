@@ -68,7 +68,6 @@ class OpenRouterService(LLMProvider):
         settings = get_settings()
 
         self._http_client = httpx.Client(
-            http2=True,
             limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
             timeout=httpx.Timeout(10.0, connect=2.0)
         )

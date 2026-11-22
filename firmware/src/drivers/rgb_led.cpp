@@ -1,22 +1,19 @@
 #include "rgb_led.h"
+#include "../config/config.h"
 #include <math.h>
 
 // FastLED requires the data pin as a compile-time template argument.
-// We work around this by using a runtime-dispatched begin() pattern.
-// For a fixed pin (GPIO 18) this compiles fine — change PIN_LED in config.h
-// if rewiring; rebuild required.
+// PIN_LED in config.h is GPIO 13.
 
 RGBLed::RGBLed(uint8_t pin, uint8_t numLeds, uint8_t brightness)
     : _pin(pin), _numLeds(numLeds), _brightness(brightness) {}
 
 void RGBLed::begin() {
     _leds = new CRGB[_numLeds];
-    // FastLED template pin must be a compile-time constant.
-    // GPIO 18 is the Sprint 16 WS2812B pin from config.h.
-    FastLED.addLeds<WS2812B, 18, GRB>(_leds, _numLeds);
+    FastLED.addLeds<WS2812B, Config::PIN_LED, GRB>(_leds, _numLeds);
     FastLED.setBrightness(_brightness);
     off();
-    Serial.println("[INFO] [RGB] FastLED WS2812B initialised");
+    Serial.println("[INFO] [RGB] FastLED WS2812B initialised on pin " + String(Config::PIN_LED));
 }
 
 // ── Solid colours ─────────────────────────────────────────────────────────────
@@ -25,6 +22,9 @@ void RGBLed::red()   { setColor(CRGB::Red);   }
 void RGBLed::green() { setColor(CRGB::Green);  }
 void RGBLed::blue()  { setColor(CRGB::Blue);   }
 void RGBLed::white() { setColor(CRGB::White);  }
+void RGBLed::yellow(){ setColor(CRGB::Yellow); }
+void RGBLed::orange(){ setColor(CRGB::Orange); }
+void RGBLed::purple(){ setColor(CRGB::Purple); }
 
 void RGBLed::off() {
     _anim = LEDAnim::NONE;

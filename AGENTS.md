@@ -16,7 +16,7 @@ The primary business goal is to provide a robust, production-ready AI backend ca
   - STT (Speech-To-Text): faster-whisper.
   - VAD (Voice Activity Detection): Silero VAD.
 - **IoT**: (Future) ESP32, MQTT Broker, Servos, WS2812 LEDs, DFPlayer.
-- **Infrastructure**: `uv` (dependency management), Pytest (testing), Uvicorn (server).
+- **Infrastructure**: `uv` (dependency management), Pytest (testing), Uvicorn (server). 
 
 # Repository Structure
 

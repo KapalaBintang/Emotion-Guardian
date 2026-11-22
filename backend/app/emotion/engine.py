@@ -23,11 +23,10 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
     """
 
     def __init__(self) -> None:
-        
         self.weights: dict[str, float] = {
-            "volume": 0.35,
-            "keywords": 0.35,
-            "punctuation": 0.15,
+            "volume": 0.30,
+            "keywords": 0.45,
+            "punctuation": 0.10,
             "speed": 0.15,
         }
 
@@ -74,13 +73,13 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
 
     def _analyze_keywords(self, transcript: str) -> float:
         """
-        Returns an anger score (0.0–1.0) based on Indonesian angry keywords
-        and common profanity.
+        Returns an anger score (0.0–1.0) based on Indonesian and multilingual angry
+        keywords, phonetic Whisper STT artifacts, and common profanity.
 
         Scoring:
-            +0.20 -> mild emotion word
-            +0.40 -> profanity
-            +0.60 -> very strong profanity
+            +0.20 -> mild emotion word (kesal, pusing, angry, etc.)
+            +0.50 -> profanity (anjing, bangsat, babi, stupid, furious, etc.)
+            +0.70 -> very strong profanity (kontol, memek, ngentot, fuck, etc.)
         Maximum score = 1.0
         """
         if not transcript:
@@ -88,13 +87,18 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
 
         text = transcript.lower()
 
-        # Remove punctuation
-        text = text.translate(str.maketrans("", "", string.punctuation))
+        # Normalize common phonetic Whisper transcription artifacts for Indonesian curses
+        text = re.sub(r"\bbang\s+(saat|sangat)\b", "bangsat", text)
+        text = re.sub(r"\bbongsa\b", "bangsat", text)
+        text = re.sub(r"\bngentuk\b", "ngentot", text)
+        text = re.sub(r"\bbapy\b", "babi", text)
+        text = re.sub(r"\bpan\s+tek\b", "pantek", text)
 
-        # Normalize repeated characters:
-        # anjirrr -> anjir
-        # goblokkk -> goblok
-        text = re.sub(r"(.)\1{2,}", r"\1", text)
+        # Remove punctuation
+        cleaned = text.translate(str.maketrans("", "", string.punctuation))
+
+        # Normalize repeated characters: anjirrr -> anjir, goblokkk -> goblok
+        cleaned = re.sub(r"(.)\1{2,}", r"\1", cleaned)
 
         score = 0.0
 
@@ -108,6 +112,14 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
             "muak",
             "benci",
             "ngamuk",
+            "frustrasi",
+            "kesel",
+            # Multilingual / English
+            "angry",
+            "annoyed",
+            "annoying",
+            "irritated",
+            "mad",
         }
 
         profanity = {
@@ -122,36 +134,77 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
             "bodoh",
             "idiot",
             "sial",
+            "sialan",
             "asu",
             "tai",
+            "taek",
+            "babi",
+            "kampang",
+            "jancuk",
+            "jancok",
+            "dancok",
+            "cuk",
+            "bacot",
+            "setan",
+            "iblis",
+            "perek",
+            "lonte",
+            "keparat",
+            "kimak",
+            "puki",
+            "pantek",
+            "maderfakir",
+            "maderfaker",
+            # Multilingual / English
+            "furious",
+            "hate",
+            "stupid",
+            "damn",
+            "shit",
+            "bitch",
+            "bastard",
+            "asshole",
         }
 
         strong_profanity = {
             "kontol",
             "memek",
             "ngentot",
+            "pepek",
+            # Multilingual / English
+            "fuck",
+            "fucking",
+            "motherfucker",
         }
 
-        words = text.split()
+        words = cleaned.split()
 
         for word in words:
             if word in mild_words:
                 score += 0.20
             elif word in profanity:
-                score += 0.40
+                score += 0.50
             elif word in strong_profanity:
-                score += 0.60
+                score += 0.70
 
         # Bonus jika ada frasa yang menunjukkan kemarahan tinggi
         phrases = (
             "goblok banget",
             "anjing lu",
             "bangsat lu",
+            "babi lu",
+            "pantek lu",
+            "bacot lu",
             "gue benci",
             "kesel banget",
             "marah banget",
             "emosi banget",
             "tai banget",
+            "babi kau",
+            "anjing babi",
+            "i hate this",
+            "so angry",
+            "fucking stupid",
         )
 
         for phrase in phrases:
@@ -189,7 +242,41 @@ class HeuristicEmotionEngine(BaseEmotionEngine):
                 + speed_score * self.weights["speed"]
             )
 
-            level = max(1, min(5, int(round(final_score * 4)) + 1))
+            # Graduated base levels:
+            # Level 1: Calm / normal speech (< 0.12)
+            # Level 2: Mild irritation / slight frustration (0.12 - 0.31)
+            # Level 3: Noticeable anger / profanity (0.32 - 0.54)
+            # Level 4: Severe anger / aggression (0.55 - 0.77)
+            # Level 5: Extreme rage / uncontrollable (> 0.78)
+            if final_score < 0.12:
+                level = 1
+            elif final_score < 0.32:
+                level = 2
+            elif final_score < 0.55:
+                level = 3
+            elif final_score < 0.78:
+                level = 4
+            else:
+                level = 5
+
+            # Escalation override based on profanity severity & acoustic energy:
+            if kw_score >= 0.9:
+                if vol_score >= 0.5:
+                    level = max(level, 5)
+                elif vol_score >= 0.25:
+                    level = max(level, 4)
+                else:
+                    level = max(level, 3)
+            elif kw_score >= 0.5:
+                level = max(level, 2)
+                if vol_score >= 0.35:
+                    level = max(level, 3)
+            elif vol_score >= 0.7:
+                level = max(level, 4)
+            elif vol_score >= 0.45:
+                level = max(level, 3)
+
+            level = max(1, min(5, level))
 
             # Confidence scales with audio duration; max base 0.9 at >=3s
             confidence = min(duration / 3.0, 1.0) * 0.9

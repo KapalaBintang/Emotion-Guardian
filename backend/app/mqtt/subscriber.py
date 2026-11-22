@@ -29,11 +29,21 @@ class Subscriber:
     async def _handle_message(self, message: aiomqtt.Message) -> None:
         """Dispatch an incoming message to the appropriate typed handler."""
         topic = str(message.topic)
+        raw_text = message.payload.decode("utf-8", errors="ignore").strip() if isinstance(message.payload, (bytes, bytearray)) else str(message.payload).strip()
         try:
-            payload = json.loads(message.payload)
+            payload = json.loads(raw_text)
         except (json.JSONDecodeError, ValueError):
-            logger.warning(f"Received malformed payload on topic {topic}")
-            return
+            if raw_text in ("online", "offline"):
+                payload = {
+                    "device_id": "guardian-001",
+                    "status": raw_text,
+                    "uptime_s": 0,
+                    "wifi_rssi": 0,
+                    "free_heap": 0,
+                }
+            else:
+                logger.warning(f"Received malformed payload on topic {topic}: {raw_text}")
+                return
 
         match topic:
             case MQTTTopic.DEVICE_STATUS.value:

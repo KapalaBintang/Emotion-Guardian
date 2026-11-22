@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from typing import Callable, Awaitable
 
 import aiomqtt
@@ -18,17 +19,18 @@ class MQTTClient:
     """
     _instance = None
 
-    def __init__(self):
+    def __init__(self, client_id: str | None = None):
         self.client: aiomqtt.Client | None = None
         self._connected = asyncio.Event()
         self._stop_event = asyncio.Event()
         self._loop_task: asyncio.Task | None = None
         self._callbacks: list[Callable[[aiomqtt.Message], Awaitable[None]]] = []
+        self._custom_client_id = client_id
 
     @classmethod
-    def get_instance(cls) -> "MQTTClient":
+    def get_instance(cls, client_id: str | None = None) -> "MQTTClient":
         if cls._instance is None:
-            cls._instance = MQTTClient()
+            cls._instance = MQTTClient(client_id=client_id)
         return cls._instance
 
     def register_message_callback(self, callback: Callable[[aiomqtt.Message], Awaitable[None]]):
@@ -52,6 +54,8 @@ class MQTTClient:
 
     async def _connection_loop(self):
         settings = get_settings()
+        # Use a unique client ID per process instance to prevent broker kick-out collisions
+        client_id = self._custom_client_id or f"{settings.mqtt_client_id}_{uuid.uuid4().hex[:6]}"
         
         while not self._stop_event.is_set():
             try:
@@ -61,7 +65,7 @@ class MQTTClient:
                     username=settings.mqtt_username,
                     password=settings.mqtt_password,
                     keepalive=settings.mqtt_keepalive,
-                    identifier=settings.mqtt_client_id,
+                    identifier=client_id,
                     tls_params=aiomqtt.TLSParameters() if settings.mqtt_tls else None,
                 ) as client:
                     self.client = client

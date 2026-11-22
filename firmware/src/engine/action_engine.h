@@ -1,20 +1,20 @@
 #pragma once
 #include <ArduinoJson.h>
+#include "../drivers/display/display_base.h"
 
-class OLEDDriver;
 class RGBLed;
 class ServoDriver;
 class Speaker;
 
 class ActionEngine {
 public:
-    ActionEngine(OLEDDriver& oled, RGBLed& led, ServoDriver& servo, Speaker& speaker);
+    ActionEngine(DisplayBase* display, RGBLed& led, ServoDriver& servo, Speaker& speaker);
 
     // Parse unified payload and direct drivers
     void execute(const JsonDocument& doc);
 
 private:
-    OLEDDriver&  _oled;
+    DisplayBase* _display;
     RGBLed&      _led;
     ServoDriver& _servo;
     Speaker&     _speaker;

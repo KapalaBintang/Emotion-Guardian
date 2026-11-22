@@ -6,6 +6,7 @@ void WiFiManager::begin(const char* ssid, const char* password) {
     _ssid     = ssid;
     _password = password;
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false); // Prevent BEACON_TIMEOUT due to modem sleep issues
     WiFi.setAutoReconnect(false);  // Manage reconnect manually
     startConnection();
 }
@@ -14,7 +15,10 @@ void WiFiManager::loop() {
     uint32_t now = millis();
 
     if (WiFi.isConnected()) {
-        _connecting = false;
+        if (_connecting) {
+            _connecting = false;
+            Serial.println("[INFO] [WiFi] Connected successfully! IP: " + WiFi.localIP().toString());
+        }
         return;
     }
 

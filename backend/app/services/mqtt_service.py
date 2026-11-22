@@ -48,7 +48,7 @@ class MQTTService:
         """Maps emotion and anger level to hardware states and publishes unified payload."""
         # 1. Map LED
         led_state = "green"
-        if emotion == "anger":
+        if emotion == "anger" or anger_level >= 2:
             if anger_level >= 5:
                 led_state = "rapid_flash_red"
             elif anger_level == 4:
@@ -78,22 +78,22 @@ class MQTTService:
         else:
             servo_state = "none"
 
-        # 3. Map Speaker track
-        speaker_track = 0
-        if emotion == "anger":
-            if anger_level >= 5:
-                speaker_track = 4  # Critical warning
-            elif anger_level >= 3:
-                speaker_track = 3  # Warning
-            else:
-                speaker_track = 2  # Calm reminder
-        elif emotion == "neutral":
-            if anger_level == 0:
-                speaker_track = 1  # Greeting / base state
-            else:
-                speaker_track = 5  # Cooldown
+        # 3. Map Speaker track directly to anger level:
+        # Level 0 or 1 -> Track 1 (0001.mp3)
+        # Level 2      -> Track 2 (0002.mp3)
+        # Level 3      -> Track 3 (0003.mp3)
+        # Level 4      -> Track 4 (0004.mp3)
+        # Level 5      -> Track 5 (0005.mp3)
+        if anger_level <= 1:
+            speaker_track = 1
+        elif anger_level == 2:
+            speaker_track = 2
+        elif anger_level == 3:
+            speaker_track = 3
+        elif anger_level == 4:
+            speaker_track = 4
         else:
-            speaker_track = 0
+            speaker_track = 5
 
         action = DeviceActionCommand(
             emotion=emotion,

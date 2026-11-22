@@ -40,10 +40,11 @@ class SystemCommand(BaseModel):
 
 class DeviceStatusEvent(BaseModel):
     """Status update emitted by the device."""
+    device_id: str | None = "guardian-001"
     status: Literal["online", "offline", "error", "processing"] = Field(...)
-    uptime_s: int
-    wifi_rssi: int
-    free_heap: int
+    uptime_s: int = 0
+    wifi_rssi: int = 0
+    free_heap: int = 0
 
 
 class HeartbeatEvent(BaseModel):

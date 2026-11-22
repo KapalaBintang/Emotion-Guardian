@@ -1,26 +1,31 @@
 #include "hardware_test.h"
 
-void HardwareTest::run(OLEDDriver& oled, RGBLed& led, ServoDriver& servo, Speaker& speaker) {
+void HardwareTest::run(DisplayBase* display, RGBLed& led, ServoDriver& servo, Speaker& speaker) {
     Serial.println("\n===== Emotion Guardian Hardware Test =====");
 
-    testOLED(oled);
+    testDisplay(display);
     testLED(led);
     testServo(servo, led);
     testSpeaker(speaker, led);
-    printResults(oled);
+    printResults(display);
 }
 
 // ── Individual tests ──────────────────────────────────────────────────────────
 
-void HardwareTest::testOLED(OLEDDriver& oled) {
-    _oledOk = oled.isReady();
-    if (_oledOk) {
-        oled.clear();
+void HardwareTest::testDisplay(DisplayBase* display) {
+    if (display) {
+        _displayOk = display->isReady();
+    } else {
+        _displayOk = false;
+    }
+    
+    if (_displayOk) {
+        display->clear();
         // Show header row for results
-        oled.showMessage("Hardware Test", "Running...");
+        display->showMessage("Hardware Test", "Running...");
         waitMs(500);  // safe delay
     }
-    Serial.println(formatResult("OLED", _oledOk));
+    Serial.println(formatResult("Display", _displayOk));
 }
 
 void HardwareTest::testLED(RGBLed& led) {
@@ -55,30 +60,30 @@ void HardwareTest::testSpeaker(Speaker& speaker, RGBLed& led) {
     Serial.println(formatResult("DFPlayer", _speakerOk));
 }
 
-void HardwareTest::printResults(OLEDDriver& oled) {
+void HardwareTest::printResults(DisplayBase* display) {
     Serial.println("------------------------------------------");
-    Serial.println(formatResult("OLED",    _oledOk));
+    Serial.println(formatResult("Display", _displayOk));
     Serial.println(formatResult("WS2812B", _ledOk));
     Serial.println(formatResult("Servo",   _servoOk));
     Serial.println(formatResult("DFPlayer",_speakerOk));
     Serial.println("------------------------------------------");
 
-    bool allPassed = _oledOk && _ledOk && _servoOk && _speakerOk;
+    bool allPassed = _displayOk && _ledOk && _servoOk && _speakerOk;
     Serial.println(allPassed ? "Result: PASS" : "Result: PARTIAL (check FAIL items)");
     Serial.println("==========================================\n");
 
-    // Show on OLED
-    if (oled.isReady()) {
-        oled.clear();
+    // Show on Display
+    if (display && display->isReady()) {
+        display->clear();
         // Print each line as a test result row
-        oled.showTestResult("OLED",    _oledOk);
-        oled.showTestResult("WS2812B", _ledOk);
-        oled.showTestResult("Servo",   _servoOk);
-        oled.showTestResult("DFPlayer",_speakerOk);
+        display->showTestResult("Display", _displayOk);
+        display->showTestResult("WS2812B", _ledOk);
+        display->showTestResult("Servo",   _servoOk);
+        display->showTestResult("DFPlayer",_speakerOk);
         // Final message after short pause
         waitMs(2000);
-        oled.showMessage(allPassed ? "Hardware Test" : "Test Done",
-                         allPassed ? "PASSED"        : "Check Serial");
+        display->showMessage(allPassed ? "Hardware Test" : "Test Done",
+                             allPassed ? "PASSED"        : "Check Serial");
     }
 }
 

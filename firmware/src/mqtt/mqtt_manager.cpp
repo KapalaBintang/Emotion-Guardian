@@ -69,7 +69,7 @@ void MQTTManager::connect() {
     if (strlen(_user) > 0) {
         success = _client->connect(_clientId, _user, _pass, Config::TOPIC_WILL, 1, true, willPayload.c_str());
     } else {
-        success = _client->connect(_clientId, "", "", Config::TOPIC_WILL, 1, true, willPayload.c_str());
+        success = _client->connect(_clientId, Config::TOPIC_WILL, 1, true, willPayload.c_str());
     }
 
     if (!success) {

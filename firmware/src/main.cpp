@@ -61,21 +61,33 @@ void setup() {
     Serial.println("  MQTT & AI Action Engine ");
     Serial.println("===========================");
 
-    // Initialise I2C (OLED)
-    Wire.begin(Config::PIN_SDA, Config::PIN_SCL);
+    // Initialise I2C (only for I2C OLED/LCD displays, avoid pin clash with TFT)
+    if (Config::DISPLAY_TYPE != Config::DisplayType::TFT) {
+        Wire.begin(Config::PIN_SDA, Config::PIN_SCL);
+    }
 
     // Initialise Drivers
+    Serial.println("[INFO] [Boot] Initialising display...");
     if (display) display->begin();
+
+    Serial.println("[INFO] [Boot] Initialising LED...");
     led.begin();
+
+    Serial.println("[INFO] [Boot] Initialising Servo...");
     servo.begin();
+
+    Serial.println("[INFO] [Boot] Initialising DFPlayer Speaker...");
     speaker.begin(Serial2, Config::DFPLAYER_VOLUME);
 
+    Serial.println("[INFO] [Boot] Updating display: Connecting WiFi...");
     if (display) display->showMessage("Booting...", "Connecting WiFi");
     
     // Setup WiFi
+    Serial.println("[INFO] [Boot] Starting WiFi manager...");
     wifiManager.begin(Config::WIFI_SSID, Config::WIFI_PASSWORD);
 
     // Setup MQTT
+    Serial.println("[INFO] [Boot] Initialising MQTT client...");
     mqttClient.setCallback(mqttCallback);
     mqttClient.begin(
         Config::MQTT_HOST,
@@ -85,6 +97,7 @@ void setup() {
         Config::DEVICE_ID
     );
     
+    Serial.println("[INFO] [Boot] System Ready!");
     if (display) display->showMessage("Ready", "Waiting for commands");
     led.green(); // Base state
 }

@@ -32,10 +32,18 @@ class Settings(BaseSettings):
 
     # Streaming & Endpoint Detection
     speech_threshold: float = 0.5
-    silence_threshold_ms: int = 700
+    silence_threshold_ms: int = 1000  # Updated from 700 to match plan
     no_speech_timeout_ms: int = 5000
     max_recording_length_s: int = 30
     audio_chunk_size_samples: int = 512
+    
+    # New Sprint 18 Pipeline Config
+    stream_sample_rate: int = 16000
+    frame_duration_ms: int = 30
+    pre_roll_ms: int = 500
+    max_utterance_seconds: int = 30
+    cooldown_ms: int = 2000
+    enable_stream_mode: bool = False
 
     # App
     log_level: str = "INFO"

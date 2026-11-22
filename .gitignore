@@ -1,0 +1,14 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Coverage and caches
+.coverage
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+node_modules/
+.next/

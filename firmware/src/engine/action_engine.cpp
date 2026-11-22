@@ -1,14 +1,14 @@
 #include "action_engine.h"
-#include "../drivers/oled.h"
+#include "../drivers/display/display_base.h"
 #include "../drivers/rgb_led.h"
 #include "../drivers/servo_driver.h"
 #include "../drivers/speaker.h"
 
-ActionEngine::ActionEngine(OLEDDriver& oled, RGBLed& led, ServoDriver& servo, Speaker& speaker)
-    : _oled(oled), _led(led), _servo(servo), _speaker(speaker) {}
+ActionEngine::ActionEngine(DisplayBase* display, RGBLed& led, ServoDriver& servo, Speaker& speaker)
+    : _display(display), _led(led), _servo(servo), _speaker(speaker) {}
 
 void ActionEngine::execute(const JsonDocument& doc) {
-    if (!doc.containsKey("emotion")) {
+    if (doc["emotion"].isNull()) {
         Serial.println("[ERROR] [ActionEngine] Invalid payload (missing emotion)");
         return;
     }
@@ -21,11 +21,13 @@ void ActionEngine::execute(const JsonDocument& doc) {
     Serial.println("Emotion:     " + String(emotion));
     Serial.println("Anger Level: " + String(level));
     
-    // Update OLED with all details
-    _oled.showAction(String(emotion), level, String(message));
+    // Update Display with all details
+    if (_display) {
+        _display->showAction(String(emotion), level, String(message));
+    }
 
     // Hardware Overrides Block
-    if (doc.containsKey("hardware")) {
+    if (!doc["hardware"].isNull()) {
         const char* ledCmd   = doc["hardware"]["led"] | "off";
         const char* servoCmd = doc["hardware"]["servo"] | "center";
         int speakerTrack     = doc["hardware"]["speaker"] | 0;
