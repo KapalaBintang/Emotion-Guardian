@@ -27,6 +27,17 @@ class MemoryService:
         """Fetches a user by ID."""
         return await self.user_repo.get_by_id(user_id)
 
+    async def ensure_user(self, user_id: uuid.UUID, name: str) -> User:
+        """Idempotently ensures a user row exists (used to auto-seed DEFAULT_USER_ID)."""
+        existing = await self.user_repo.get_by_id(user_id)
+        if existing:
+            return existing
+        user = User(id=user_id, name=name)
+        self.user_repo.add(user)
+        await self.session.commit()
+        await self.session.refresh(user)
+        return user
+
     async def get_active_conversation(self, user_id: uuid.UUID) -> Conversation:
         """Gets the active conversation for a user or starts a new one."""
         conv = await self.conversation_repo.get_active_for_user(user_id)

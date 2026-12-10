@@ -3,7 +3,8 @@ import logging
 from fastapi import APIRouter, Depends
 
 from app.api.dependencies import get_ai_service, get_memory_service
-from app.schemas.api import ErrorResponse, InteractionRequest, InteractionResponse
+from app.core.config import get_settings
+from app.schemas.api import InteractionRequest, InteractionResponse
 from app.services.ai import AIService
 from app.services.memory import MemoryService
 
@@ -16,9 +17,10 @@ logger = logging.getLogger(__name__)
     response_model=InteractionResponse,
     summary="Process an AI interaction",
     description=(
-        "Records audio from the microphone for the specified duration, "
-        "processes it through the full AI pipeline, and returns the synthesized response. "
-        "All interactions where speech is detected are persisted to the database."
+        "Records audio from the microphone for the specified duration (or generates "
+        "synthetic audio when AUDIO_INPUT_MODE=mock), processes it through the full AI "
+        "pipeline, and returns the synthesized response. All interactions where speech "
+        "is detected are persisted to the database."
     ),
 )
 async def process_interaction(
@@ -28,10 +30,15 @@ async def process_interaction(
 ) -> InteractionResponse:
     logger.info(f"POST /interact — duration={request.duration}s, user_id={request.user_id}")
 
-    result = await ai_service.process_interaction(
+    settings = get_settings()
+    kwargs = dict(
         duration=request.duration,
         user_id=request.user_id,
-        memory_service=memory_service
+        memory_service=memory_service,
     )
+    if request.transcript is not None and settings.audio_input_mode == "mock":
+        kwargs["mock_transcript"] = request.transcript
+
+    result = await ai_service.process_interaction(**kwargs)
 
     return InteractionResponse(status="success", data=result)

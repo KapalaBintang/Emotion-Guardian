@@ -7,12 +7,18 @@ interface NavbarProps {
   backendConnected: boolean;
   mqttConnected: boolean;
   currentLevel: number;
+  mockMode?: boolean;
+  llmProvider?: string;
+  audioInputMode?: string;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   backendConnected,
   mqttConnected,
   currentLevel,
+  mockMode = false,
+  llmProvider,
+  audioInputMode,
 }) => {
   const getLevelBadge = (lvl: number) => {
     switch (lvl) {
@@ -58,6 +64,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Live Status Indicators */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {mockMode && (
+            <div
+              className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-mono font-semibold text-amber-300"
+              title={`Demo/Testing Mock Mode active (LLM: ${llmProvider ?? "mock"}, Audio: ${audioInputMode ?? "mock"})`}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span>MOCK MODE</span>
+            </div>
+          )}
+
           {/* Active Level Pill */}
           <div className={`hidden xs:flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-mono font-medium ${badge.text}`}>
             <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />

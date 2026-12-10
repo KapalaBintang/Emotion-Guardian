@@ -18,6 +18,11 @@ class InteractionRequest(BaseModel):
         default_factory=lambda: get_settings().default_user_id,
         description="Identifier for the user initiating the interaction.",
     )
+    transcript: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Optional mock transcript override (used only when AUDIO_INPUT_MODE=mock).",
+    )
 
 
 class InteractionResponse(BaseModel):

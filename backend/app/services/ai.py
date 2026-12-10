@@ -4,12 +4,10 @@ import time
 import uuid
 from pathlib import Path
 from time import perf_counter
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
-from app.audio.endpoint import EndpointDetector
-from app.audio.vad import VoiceActivityDetector
-from app.audio.whisper import WhisperService
 from app.emotion.base import BaseEmotionEngine
 from app.llm.base import LLMProvider
 from app.schemas.pipeline import PipelineResult
@@ -17,20 +15,25 @@ from app.services.decision import DecisionEngine
 from app.services.memory import MemoryService
 from app.services.mqtt_service import MQTTService
 
+if TYPE_CHECKING:
+    from app.audio.endpoint import EndpointDetector
+    from app.audio.vad import VoiceActivityDetector
+    from app.audio.whisper import WhisperService
+
 logger = logging.getLogger(__name__)
 
 
 class AIService:
     """
     Facade orchestrating the full Emotion Guardian AI pipeline:
-    EndpointDetector → WhisperService → EmotionEngine → LLMProvider
+    EndpointDetector → WhisperService → EmotionEngine → DecisionEngine → LLMProvider
     """
 
     def __init__(
         self,
-        endpoint_detector: EndpointDetector,
-        vad: VoiceActivityDetector,
-        whisper: WhisperService,
+        endpoint_detector: "EndpointDetector | Any",
+        vad: "VoiceActivityDetector | Any",
+        whisper: "WhisperService | Any",
         emotion_engine: BaseEmotionEngine,
         decision_engine: DecisionEngine,
         llm: LLMProvider,
@@ -58,6 +61,7 @@ class AIService:
         user_id: uuid.UUID,
         memory_service: MemoryService,
         temp_audio_path: str | Path | None = None,
+        mock_transcript: str | None = None,
     ) -> PipelineResult:
         """
         Executes the full AI pipeline end-to-end.
@@ -101,9 +105,15 @@ class AIService:
             conversation = await memory_service.get_active_conversation(user_id)
 
             # Step 1 & 2: Streaming Endpoint Detection (Records and performs VAD simultaneously)
-            endpoint_metrics = self.endpoint_detector.record(
-                output_path=resolved_audio_path,
-            )
+            if mock_transcript is not None:
+                endpoint_metrics = self.endpoint_detector.record(
+                    output_path=resolved_audio_path,
+                    override_transcript=mock_transcript,
+                )
+            else:
+                endpoint_metrics = self.endpoint_detector.record(
+                    output_path=resolved_audio_path,
+                )
             
             # Merge metrics
             for k, v in endpoint_metrics.items():

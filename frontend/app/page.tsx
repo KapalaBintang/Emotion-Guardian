@@ -11,9 +11,11 @@ import {
   fetchStats,
   fetchHistory,
   fetchDeviceStatus,
+  fetchHealth,
   DashboardStats,
   InteractionHistoryItem,
   DeviceStatus,
+  HealthStatus,
   InteractionResponseData,
 } from "@/lib/api";
 import { SlidersHorizontal, Sparkles } from "lucide-react";
@@ -22,6 +24,7 @@ export default function Home() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [history, setHistory] = useState<InteractionHistoryItem[]>([]);
   const [device, setDevice] = useState<DeviceStatus | null>(null);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean>(true);
 
   // Active state
@@ -37,11 +40,16 @@ export default function Home() {
 
   const loadData = useCallback(async () => {
     try {
-      const [statsData, historyData, deviceData] = await Promise.all([
+      const [statsData, historyData, deviceData, healthData] = await Promise.all([
         fetchStats(),
         fetchHistory(30),
         fetchDeviceStatus(),
+        fetchHealth(),
       ]);
+
+      if (healthData) {
+        setHealth(healthData);
+      }
 
       if (statsData) {
         setStats(statsData);
@@ -146,6 +154,9 @@ export default function Home() {
         backendConnected={backendOnline}
         mqttConnected={device?.mqtt_connected ?? false}
         currentLevel={currentLevel}
+        mockMode={health?.mock_mode ?? false}
+        llmProvider={health?.llm_provider}
+        audioInputMode={health?.audio_input_mode}
       />
 
       <main className="relative z-10 flex-1 container mx-auto max-w-7xl px-4 sm:px-8 py-8 space-y-8">

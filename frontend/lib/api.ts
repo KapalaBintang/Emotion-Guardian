@@ -33,6 +33,13 @@ export interface DeviceStatus {
   last_device_level: number;
 }
 
+export interface HealthStatus {
+  status: string;
+  mock_mode: boolean;
+  llm_provider: string;
+  audio_input_mode: string;
+}
+
 export interface InteractionResponseData {
   speech_detected: boolean;
   transcript: string;
@@ -74,6 +81,18 @@ export async function fetchHistory(
     return await res.json();
   } catch {
     return [];
+  }
+}
+
+export async function fetchHealth(): Promise<HealthStatus | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/health`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
   }
 }
 
