@@ -1,3 +1,7 @@
+"""
+EXPERIMENTAL: In-memory async Pub/Sub EventBus for the prototype StreamPipeline.
+Not wired into main.py.
+"""
 import asyncio
 import logging
 from dataclasses import dataclass

@@ -1,9 +1,12 @@
+"""
+EXPERIMENTAL: Continuous microphone stream recorder emitting EventBus speech events.
+Not wired into main.py.
+"""
 import asyncio
 import io
 import logging
 import time
 from collections import deque
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -12,7 +15,7 @@ import soundfile as sf
 from app.audio.stream import VoiceStream
 from app.audio.vad import VoiceActivityDetector
 from app.core.config import get_settings
-from app.events.event_bus import EventBus, SpeechStarted, SpeechEnded
+from app.experimental.event_bus import EventBus, SpeechEnded, SpeechStarted
 
 logger = logging.getLogger(__name__)
 

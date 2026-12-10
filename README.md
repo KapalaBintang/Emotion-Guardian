@@ -41,7 +41,7 @@ Frustration during coding, gaming, or high-stress work escalates fast — often 
 Being upfront about what works today versus what is still planned:
 
 - **Audio capture runs on the backend host microphone**: `POST /api/v1/interact` and `backend/run_voice_loop.py` capture audio from the host machine's microphone via `sounddevice` (`VoiceStream` + Silero VAD). **ESP32 I2S microphone capture (INMP441) and browser audio upload are not implemented yet.**
-- **Request/response execution is the active path**: Production traffic runs through `POST /api/v1/interact` (`AIService`). An event-driven continuous pipeline (`backend/app/services/stream_pipeline.py` + `EventBus`) exists as an experimental prototype and is **not wired into `main.py`**.
+- **Request/response execution is the active path**: Production traffic runs through `POST /api/v1/interact` (`AIService`). An event-driven continuous pipeline (`backend/app/experimental/stream_pipeline.py` + `EventBus`) exists as an experimental prototype and is **not wired into `main.py`**.
 - **Rule-based emotion scoring, not an ML classifier**: `HeuristicEmotionEngine` scores anger (1–5) using acoustic RMS volume, speaking rate (WPM), punctuation/casing, and an Indonesian/English lexicon — behind a pluggable `BaseEmotionEngine` interface so learned Speech Emotion Recognition (SER) models can be swapped in and benchmarked later.
 - **Upcoming engineering items (tracked in [ROADMAP.md](ROADMAP.md))**: Offline/mock audio and LLM modes for microphone-free and API-key-free evaluation, test suite alignment with recent async refactors, GitHub Actions CI, and an automated evaluation harness.
 
@@ -98,7 +98,7 @@ flowchart LR
 6. For Levels 1–4, `MemoryService` loads up to 20 recent `Memory` turns, `MQTTService.notify_processing()` sets the device to a "Thinking..." state, and `OpenRouterService` generates the response.
 7. `MemoryService.log_interaction()` commits the `EmotionEvent`, user `Memory`, and AI `Memory` to PostgreSQL, and `MQTTService.publish_action()` dispatches the final unified command to the ESP32.
 
-> **Experimental event-driven mode**: `backend/app/services/stream_pipeline.py` implements an `EventBus`-based continuous listening pipeline with user barge-in/interrupt cancellation (`ConversationStateManager`). It is currently standalone/experimental and not wired into `main.py`.
+> **Experimental event-driven mode**: `backend/app/experimental/stream_pipeline.py` implements an `EventBus`-based continuous listening pipeline with user barge-in/interrupt cancellation (`ConversationStateManager`). It is isolated under `app/experimental/` and not wired into `main.py`.
 
 ---
 
@@ -292,15 +292,14 @@ uv run pytest
 │   │   ├── audio/               # VoiceStream, AudioBuffer, Silero VAD, EndpointDetector, Whisper
 │   │   ├── core/                # Pydantic Settings & async SQLAlchemy engine
 │   │   ├── emotion/             # BaseEmotionEngine interface & HeuristicEmotionEngine
-│   │   ├── events/              # Experimental EventBus & typed pipeline events
+│   │   ├── experimental/        # Experimental EventBus, StreamPipeline, StreamRecorder, StateManager
 │   │   ├── llm/                 # LLMProvider protocol, OpenRouterService, ConversationContextBuilder
 │   │   ├── models/              # SQLAlchemy ORM models (User, Conversation, Memory, EmotionEvent)
 │   │   ├── mqtt/                # Async MQTTClient, Publisher, Subscriber, topics & Pydantic models
-│   │   ├── prompts/             # System prompt definitions
+│   │   ├── prompts/             # Versioned system prompt definitions
 │   │   ├── repositories/        # Async database repository layer
 │   │   ├── schemas/             # Pydantic request/response/domain schemas
-│   │   ├── services/            # AIService, DecisionEngine, MemoryService, MQTTService, StreamPipeline
-│   │   ├── state/               # Experimental ConversationStateManager
+│   │   ├── services/            # AIService, DecisionEngine, MemoryService, MQTTService
 │   │   └── utils/               # Logging configuration
 │   ├── tests/                   # Unit & integration tests
 │   ├── Dockerfile               # Backend container image

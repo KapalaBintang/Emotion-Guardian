@@ -1,29 +1,38 @@
+"""
+EXPERIMENTAL: Event-driven continuous voice pipeline with barge-in/interrupt support.
+
+Not wired into main.py. Production traffic uses the request/response AIService
+via POST /api/v1/interact.
+"""
 import asyncio
 import logging
+import os
 import tempfile
 import time
 import uuid
 from pathlib import Path
 from typing import Optional
 
+import soundfile as sf
+
 from app.audio.whisper import WhisperService
+from app.core.config import get_settings
 from app.emotion.base import BaseEmotionEngine
+from app.experimental.conversation_state import ConversationState, ConversationStateManager
+from app.experimental.event_bus import (
+    DecisionGenerated,
+    EmotionDetected,
+    EventBus,
+    HardwareTriggered,
+    LLMCompleted,
+    SpeechEnded,
+    SpeechStarted,
+    TranscriptionCompleted,
+)
 from app.llm.base import LLMProvider
 from app.services.decision import DecisionEngine
 from app.services.memory import MemoryService
 from app.services.mqtt_service import MQTTService
-from app.events.event_bus import (
-    EventBus,
-    SpeechStarted,
-    SpeechEnded,
-    TranscriptionCompleted,
-    EmotionDetected,
-    DecisionGenerated,
-    LLMCompleted,
-    HardwareTriggered,
-)
-from app.state.conversation_state import ConversationStateManager, ConversationState
-from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -113,8 +122,7 @@ class StreamPipeline:
         self.timings["Speech Capture"] = capture_time
 
         # Save audio bytes to a temp file for processing
-        fd, path = tempfile.mkstemp(suffix=".wav")
-        import os
+        fd, path = tempfile.mkstemp(prefix="emotion_guardian_stream_", suffix=".wav")
         os.write(fd, event.audio_data)
         os.close(fd)
         
@@ -154,12 +162,23 @@ class StreamPipeline:
         logger.info(f"Transcript: {event.text}")
         self.processing_task = asyncio.create_task(self._run_emotion(event.text))
 
+    def _get_audio_duration(self, audio_path: Optional[Path]) -> float:
+        """Reads actual WAV duration in seconds for accurate WPM scoring."""
+        if not audio_path or not audio_path.exists():
+            return 0.0
+        try:
+            return float(sf.info(str(audio_path)).duration)
+        except Exception as e:
+            logger.warning(f"Could not read audio duration for {audio_path}: {e}")
+            return 0.0
+
     async def _run_emotion(self, text: str):
         try:
             start = time.perf_counter()
+            duration = self._get_audio_duration(self.active_temp_file)
             # Emotion is synchronous, run in executor
-            result = await asyncio.get_event_loop().run_in_executor(
-                None, self.emotion_engine.analyze, self.active_temp_file, text, 0.0
+            result = await asyncio.get_running_loop().run_in_executor(
+                None, self.emotion_engine.analyze, self.active_temp_file, text, duration
             )
             self.timings["Emotion"] = time.perf_counter() - start
             self.current_emotion_result = result
@@ -305,15 +324,14 @@ class StreamPipeline:
             
         try:
             if event.action == "interrupt":
-                # Send immediate stop action (level 0, empty msg, hardware overrides)
-                await self.mqtt.publish_raw("emotion_guardian/device/action", event.payload)
+                await self.mqtt.notify_interrupt()
             elif event.action == "processing":
                 await self.mqtt.notify_processing()
             elif event.action == "action":
                 await self.mqtt.publish_action(
-                    emotion=event.payload.get("emotion"),
-                    anger_level=event.payload.get("anger_level"),
-                    message=event.payload.get("message")
+                    emotion=event.payload.get("emotion", "neutral"),
+                    anger_level=event.payload.get("anger_level", 1),
+                    message=event.payload.get("message", ""),
                 )
         except Exception as e:
             logger.error(f"Hardware trigger failed: {e}")

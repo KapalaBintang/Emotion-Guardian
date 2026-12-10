@@ -1,3 +1,7 @@
+"""
+EXPERIMENTAL: Conversation state machine with cooldown enforcement for StreamPipeline.
+Not wired into main.py.
+"""
 import logging
 import time
 from enum import Enum, auto

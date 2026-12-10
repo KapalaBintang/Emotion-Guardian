@@ -1,5 +1,10 @@
+"""
+EXPERIMENTAL: Standalone simulation runner for StreamPipeline.
+Uses synthetic audio when no WAV path is provided. Not wired into main.py.
+"""
 import asyncio
 import logging
+import sys
 import time
 from pathlib import Path
 
@@ -9,17 +14,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from app.core.config import get_settings
-from app.events.event_bus import EventBus, SpeechStarted, SpeechEnded
-from app.state.conversation_state import ConversationStateManager
-from app.audio.stream_recorder import StreamRecorder
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
+from app.core.config import get_settings
 from app.emotion.engine import HeuristicEmotionEngine
+from app.experimental.conversation_state import ConversationStateManager
+from app.experimental.event_bus import EventBus
+from app.experimental.stream_pipeline import StreamPipeline
+from app.experimental.stream_recorder import StreamRecorder
 from app.services.decision import DecisionEngine
-from app.llm.openrouter import OpenRouterService
-from app.services.memory import MemoryService
-from app.services.stream_pipeline import StreamPipeline
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("simulator")
@@ -57,15 +60,15 @@ async def main():
     
     recorder = StreamRecorder(event_bus, vad)
     
-    # Prepare audio data from dummy.wav (which should contain speech)
-    dummy_wav_path = Path("dummy.wav")
-    if not dummy_wav_path.exists():
-        logger.error("dummy.wav not found! Please create one with some speech to run this test.")
-        return
-        
-    audio_data, sr = sf.read(str(dummy_wav_path), dtype="float32", always_2d=False)
-    if audio_data.ndim == 2:
-        audio_data = audio_data.mean(axis=1)
+    # Load optional WAV path from CLI arg, or synthesize a 1.5s tone
+    if len(sys.argv) > 1 and Path(sys.argv[1]).exists():
+        audio_data, sr = sf.read(sys.argv[1], dtype="float32", always_2d=False)
+        if audio_data.ndim == 2:
+            audio_data = audio_data.mean(axis=1)
+    else:
+        sr = settings.stream_sample_rate
+        t = np.linspace(0, 1.5, int(sr * 1.5), endpoint=False)
+        audio_data = (np.sin(2 * np.pi * 440 * t) * 0.25).astype(np.float32)
         
     chunk_size = recorder.chunk_size
     

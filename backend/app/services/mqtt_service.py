@@ -29,6 +29,21 @@ class MQTTService:
     def is_connected(self) -> bool:
         return self._client._connected.is_set()
 
+    async def notify_interrupt(self) -> None:
+        """Immediately halt audio/servo/LED output when the user interrupts playback."""
+        action = DeviceActionCommand(
+            emotion="neutral",
+            anger_level=0,
+            message="",
+            hardware=HardwareBlock(
+                led="off",
+                servo="center",
+                speaker=0,
+                oled=False,
+            ),
+        )
+        await self._safe_publish(self._publisher.publish_action, action)
+
     async def notify_processing(self) -> None:
         """Show 'Thinking...' on the OLED and set LED to yellow while the LLM works."""
         action = DeviceActionCommand(
