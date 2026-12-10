@@ -1,90 +1,77 @@
-# Deployment & Environment
+# Deployment & Local Operations
 
-Emotion Guardian is currently designed for local development, with paths clear for production containerization.
+Emotion Guardian is packaged with Docker Compose for local development and single-host personal deployment.
 
-## Environment Variables (`.env`)
+## Docker Compose Stack (`docker-compose.yml`)
 
-The system relies on a `.env` file at the root. (See `.env.example`).
+| Service | Image / Build | Default Host Binding | Purpose |
+|---|---|---|---|
+| `emotion_guardian_api` | `./backend/Dockerfile` | `0.0.0.0:8000` → `:8000` | FastAPI backend (runs `alembic upgrade head` then `uvicorn` via `entrypoint.sh`) |
+| `postgres` | `postgres:16` | `127.0.0.1:5432` → `:5432` | Conversation memory and emotion event storage (`pg_data` volume) |
+| `mosquitto` | `eclipse-mosquitto:latest` | `127.0.0.1:1883` → `:1883`, `127.0.0.1:9001` → `:9001` | Local MQTT broker (`mosquitto_data` and `mosquitto_logs` volumes) |
 
-```ini
-# OpenRouter (LLM)
-OPENROUTER_API_KEY=your_key_here
-
-# Whisper Configuration
-WHISPER_MODEL_SIZE=base
-
-# Database
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/emotion_guardian
-
-# Logging
-LOG_LEVEL=INFO
-```
-
-## Local Development (uv)
-
-This project strictly uses `uv` for ultra-fast dependency resolution and virtual environments.
-
-1. **Install dependencies**:
-   ```bash
-   uv sync
-   ```
-2. **Run Migrations**:
-   ```bash
-   alembic upgrade head
-   ```
-3. **Run the server**:
-   ```bash
-   uvicorn main:app --reload
-   ```
-
-## Docker Containerization (Planned)
-
-While not fully implemented in the current Sprint, production deployments will use Docker.
-
-### Proposed `docker-compose.yml`
-
-```yaml
-version: '3.8'
-services:
-  api:
-    build: .
-    ports:
-      - "8000:8000"
-    env_file:
-      - .env
-    depends_on:
-      - db
-      - mqtt
-
-  db:
-    image: postgres:15
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: emotion_guardian
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-
-  mqtt:
-    image: eclipse-mosquitto:latest
-    ports:
-      - "1883:1883"
-
-volumes:
-  pgdata:
-```
-
-## CI/CD 
-
-Current testing is performed locally via `pytest`. The system enforces an 80% coverage threshold.
+### Fresh-Clone Quick Start (Offline Mock Mode)
 
 ```bash
-python -m pytest tests/unit/ -v
+cp backend/.env.docker.example backend/.env.docker
+make up
 ```
 
-Future CI/CD pipelines (e.g., GitHub Actions) should run:
-1. `black` and `ruff` formatting checks.
-2. `pytest` suite ensuring >80% coverage.
-3. Docker image build and push.
+`backend/.env.docker.example` defaults to `LLM_PROVIDER=mock` and `AUDIO_INPUT_MODE=mock` so the entire stack starts quickly without loading `torch`/`faster-whisper` or requiring an OpenRouter API key. The default user (`DEFAULT_USER_ID`) is auto-seeded on startup.
+
+> **Mock mode warning**: Mock mode is strictly for demos and automated tests. Switch `LLM_PROVIDER=openrouter` and set `OPENROUTER_API_KEY` in `backend/.env.docker` for real LLM responses. For live host microphone capture, run Postgres + Mosquitto in Docker and run FastAPI locally on your host (`cd backend && uv run uvicorn main:app --reload`).
+
+---
+
+## Exposing Mosquitto to a LAN for ESP32
+
+By default, `docker-compose.yml` binds PostgreSQL (`127.0.0.1:5432`) and Mosquitto (`127.0.0.1:1883`, `127.0.0.1:9001`) to **localhost only** so they are not accidentally exposed on untrusted networks (e.g., coffee shop or office WiFi).
+
+To allow a physical ESP32 on your home LAN to connect to Mosquitto:
+
+1. Create a local override file `docker-compose.override.yml` (or bind to your specific LAN IP instead of `0.0.0.0` where possible):
+   ```yaml
+   services:
+     mosquitto:
+       ports:
+         - "1883:1883"   # Exposes MQTT on LAN interfaces
+   ```
+2. Set `MQTT_HOST` in your gitignored `firmware/src/config/secrets.h` to your host machine's LAN IP (e.g., `192.168.1.100`).
+3. Allow TCP port `1883` through your host firewall only for your local subnet.
+
+> [!WARNING]
+> **Anonymous MQTT Security Warning**: The default `mosquitto/config/mosquitto.conf` sets `allow_anonymous true` with no password or TLS for local convenience. **Never expose an anonymous MQTT broker beyond a trusted home network.**
+>
+> For any shared or non-private network, enable password authentication using `mosquitto_passwd`:
+> 1. Generate a password file inside `mosquitto/config/passwd` (already gitignored):
+>    ```bash
+>    docker compose exec mosquitto mosquitto_passwd -c /mosquitto/config/passwd guardian
+>    ```
+> 2. Update `mosquitto/config/mosquitto.conf`:
+>    ```conf
+>    listener 1883
+>    allow_anonymous false
+>    password_file /mosquitto/config/passwd
+>    ```
+> 3. Set `MQTT_USERNAME` / `MQTT_PASSWORD` in both `backend/.env.docker` (or `backend/.env`) and `firmware/src/config/secrets.h`. Consider adding TLS termination if crossing untrusted networks.
+
+---
+
+## Local Development Without Docker for the Backend
+
+```bash
+docker compose up -d postgres mosquitto
+cp backend/.env.example backend/.env
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn main:app --reload
+```
+
+## CI / CD
+
+GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs on pushes and PRs to `main`:
+1. `backend-lint-and-typecheck`: `ruff check` + non-strict `mypy`.
+2. `backend-test`: `pytest` (enforcing `>= 80%` coverage) + offline heuristic eval smoke test (`evals/run_eval.py`).
+3. `frontend`: `npm ci`, `npm run lint`, and `npm run build`.
+4. `docker-build`: Cached Buildx image build of `backend/Dockerfile` (`push: false`).

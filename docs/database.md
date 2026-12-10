@@ -1,92 +1,68 @@
 # Database Architecture
 
-The backend utilizes **PostgreSQL** for reliable storage, accessed asynchronously via the `asyncpg` driver and `SQLAlchemy 2.0`. Migrations are managed by **Alembic**.
+Emotion Guardian uses **PostgreSQL 16** accessed asynchronously via `SQLAlchemy 2.0` and `asyncpg`. Schema migrations are managed by **Alembic** (`backend/alembic/`).
 
 ## Entity Relationship Model
+
+Verified against ORM definitions in `backend/app/models/`:
 
 ```mermaid
 erDiagram
     USERS ||--o{ CONVERSATIONS : "starts"
-    CONVERSATIONS ||--o{ MEMORIES : "has"
+    CONVERSATIONS ||--o{ MEMORIES : "contains"
     CONVERSATIONS ||--o{ EMOTION_EVENTS : "logs"
-    
+
     USERS {
         UUID id PK
-        VARCHAR username
-        DATETIME created_at
+        VARCHAR name
+        TIMESTAMPTZ created_at
     }
-    
+
     CONVERSATIONS {
         UUID id PK
         UUID user_id FK
-        BOOLEAN is_active
-        DATETIME created_at
-        DATETIME updated_at
+        TIMESTAMPTZ start_time
+        TIMESTAMPTZ end_time
+        VARCHAR status
     }
-    
+
     MEMORIES {
         UUID id PK
         UUID conversation_id FK
-        VARCHAR role "e.g., 'user', 'ai'"
+        VARCHAR role
         TEXT content
-        DATETIME created_at
+        TIMESTAMPTZ timestamp
+        JSONB metadata_col
     }
-    
+
     EMOTION_EVENTS {
         UUID id PK
         UUID conversation_id FK
+        TIMESTAMPTZ timestamp
         VARCHAR emotion_label
         INTEGER anger_level
-        DATETIME created_at
     }
 ```
 
-## Tables Details
+## Table Details
 
-### `users`
-Tracks unique users of the system. Currently, users are identified purely by their provided `username`.
-- `id` (UUID, Primary Key)
-- `username` (String, Unique, Indexed)
-- `created_at` (DateTime)
-
-### `conversations`
-Represents a continuous interaction thread. A user can only have one `is_active=True` conversation at a time.
-- `id` (UUID, Primary Key)
-- `user_id` (UUID, Foreign Key -> `users.id`)
-- `is_active` (Boolean, Default: True)
-- `created_at` (DateTime)
-- `updated_at` (DateTime)
-
-### `memories`
-Stores the actual back-and-forth transcript between the user and the AI.
-- `id` (UUID, Primary Key)
-- `conversation_id` (UUID, Foreign Key -> `conversations.id`)
-- `role` (String, e.g., "user" or "ai")
-- `content` (Text, the transcribed text or generated response)
-- `created_at` (DateTime)
-
-### `emotion_events`
-Chronological log of detected emotion scores, primarily used for tracking anger escalation over time.
-- `id` (UUID, Primary Key)
-- `conversation_id` (UUID, Foreign Key -> `conversations.id`)
-- `emotion_label` (String, e.g., "anger", "neutral")
-- `anger_level` (Integer, 1-5)
-- `created_at` (DateTime)
+- **`users`** (`app/models/user.py`): `id` (UUID PK), `name` (non-null string), `created_at` (timezone-aware UTC timestamp). On FastAPI startup, `main.py` idempotently seeds `DEFAULT_USER_ID` (`DEFAULT_USER_NAME`) via `MemoryService.ensure_user()`.
+- **`conversations`** (`app/models/conversation.py`): `id` (UUID PK), `user_id` (FK → `users.id`, `ON DELETE CASCADE`), `start_time`, `end_time` (nullable), `status` (default `"active"`).
+- **`memories`** (`app/models/memory.py`): `id` (UUID PK), `conversation_id` (FK → `conversations.id`, `ON DELETE CASCADE`), `role` (`"user"`, `"ai"`, or `"system"`), `content` (`Text`), `timestamp`, `metadata_col` (`JSONB`, nullable).
+- **`emotion_events`** (`app/models/emotion_event.py`): `id` (UUID PK), `conversation_id` (FK → `conversations.id`, `ON DELETE CASCADE`), `timestamp`, `emotion_label`, `anger_level` (`1`–`5`).
 
 ## Migrations (Alembic)
 
-To create a new migration after updating a SQLAlchemy model in `app/models/`:
+`backend/entrypoint.sh` automatically runs `uv run alembic upgrade head` when starting the Docker API container. For local development:
 
 ```bash
-alembic revision --autogenerate -m "description_of_change"
+cd backend
+uv run alembic upgrade head
+
+# After editing models in app/models/:
+uv run alembic revision --autogenerate -m "describe change"
 ```
 
-To apply migrations to the database:
+## Repository Layer
 
-```bash
-alembic upgrade head
-```
-
-## Repository Pattern
-
-Data access is strictly contained within the `app/repositories/` directory. All repositories inherit from a `BaseRepository` that provides standard generic async CRUD operations (`get_by_id`, `create`, `update`, `delete`). Business logic (e.g., finding the active conversation or creating a user if they don't exist) sits one layer above in `MemoryService`.
+All SQLAlchemy queries live in `backend/app/repositories/` (`BaseRepository` + `UserRepository`, `ConversationRepository`, `MemoryRepository`, `EmotionEventRepository`). `MemoryService` (`backend/app/services/memory.py`) coordinates multi-table operations such as logging an `EmotionEvent`, user `Memory`, and AI `Memory` inside a single `session.commit()`.

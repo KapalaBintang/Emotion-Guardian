@@ -212,7 +212,7 @@ pio run -e esp32dev --target upload
 pio device monitor
 ```
 
-See [firmware/README.md](firmware/README.md) and [docs/hardware.md](docs/hardware.md) for wiring and DFPlayer SD card track naming (`0001.mp3`–`0005.mp3`).
+See [firmware/README.md](firmware/README.md) and [docs/firmware.md](docs/firmware.md) for wiring, `secrets.h` setup, and DFPlayer SD card track naming (`0001.mp3`–`0005.mp3`).
 
 ---
 
@@ -337,10 +337,26 @@ uv run python ../evals/run_eval.py
 
 - **Not a medical or mental-health device**: Emotion Guardian is an experimental engineering and IoT personal-productivity project. It is **not** a clinical tool, therapist, crisis intervention service, or substitute for professional mental-health support.
 - **Voice data & privacy**: Audio captured during an interaction is written to a temporary WAV file on the backend host and deleted in a `finally` block after processing. However, **text transcripts, AI responses, and anger-level events are persisted in PostgreSQL**, and transcripts (plus up to 20 recent conversation turns) are sent to OpenRouter when the anger level is 1–4. Do not speak sensitive personal, financial, or confidential data near the active microphone.
-- **Known detection failure modes**:
-  - Because `HeuristicEmotionEngine` relies on RMS volume, WPM, punctuation, and a keyword lexicon, it can **miss quiet or sarcastic anger** and can **false-positive on loud laughter, background noise, or casual profanity** among friends.
+- **Known detection failure modes** (documented with observed smoke-test examples in [docs/evaluation.md#known-failure-modes](docs/evaluation.md#known-failure-modes)):
+  - Because `HeuristicEmotionEngine` relies on RMS volume, WPM, punctuation, and a keyword lexicon, it **under-detects quiet or sarcastic anger** (`eval-023`, `eval-024`) and can **over-escalate loud profanity into Level 5** (`eval-016`–`eval-019`), triggering a premature deterministic `block_llm` refusal instead of Level 4 de-escalation.
   - The current keyword lexicon and system prompt are tuned primarily for **Indonesian and English**; performance in other languages is untested.
-- **Local-network security posture**: The API has no authentication layer yet, and the default Mosquitto config enables `allow_anonymous true` without TLS. Run this stack only on `localhost` or a trusted private network unless you add authentication and TLS (see [SECURITY.md](SECURITY.md)).
+- **Local-network security posture**: The API has no authentication layer yet, and the default Mosquitto config enables `allow_anonymous true` without TLS. `docker-compose.yml` binds PostgreSQL and Mosquitto to `127.0.0.1` by default — see [docs/deployment.md](docs/deployment.md) and [SECURITY.md](SECURITY.md) before exposing MQTT to a LAN.
+
+---
+
+## Documentation
+
+- [System Architecture & Sequence Diagram](docs/architecture.md)
+- [API Reference](docs/api.md)
+- [AI Pipeline Details](docs/ai.md)
+- [Backend Architecture](docs/backend.md)
+- [Database Schema & Migrations](docs/database.md)
+- [Frontend Dashboard](docs/frontend.md)
+- [ESP32 Firmware & Hardware Guide](docs/firmware.md)
+- [Deployment & LAN MQTT Security](docs/deployment.md)
+- [Evaluation Methodology & Known Failure Modes](docs/evaluation.md)
+- [Architecture Decision Records (ADRs)](docs/decisions.md)
+- [Prompt Management](backend/app/prompts/README.md)
 
 ---
 

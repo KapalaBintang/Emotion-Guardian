@@ -1,31 +1,28 @@
 # Backend Architecture
 
-The backend is built in **Python 3.12+** using **FastAPI**. It enforces strict separation of concerns through Layered Architecture and Dependency Injection.
+The backend is a **Python 3.12+** **FastAPI** service managed with `uv` (`backend/pyproject.toml`). It follows a layered design with explicit dependency injection so AI models, database sessions, and MQTT clients can be tested or swapped independently.
 
-## Folder Structure Deep Dive
+## Module Layout (`backend/app/`)
 
-### `app/api/`
-- **`routes/`**: Endpoint definitions (e.g., `interaction.py`). Responsible *only* for HTTP request validation, invoking services, and returning formatted JSON responses. No business logic belongs here.
-- **`dependencies.py`**: FastAPI dependency injection factories. Provides properly instantiated services (like `AIService` and `MemoryService`) to the routes, preventing tight coupling.
+| Package | Responsibility |
+|---|---|
+| `app/api/routes/` | HTTP endpoints only (`health.py`, `interaction.py`, `dashboard.py`). Validates payloads via Pydantic and delegates to services. |
+| `app/api/dependencies.py` | Dependency factories (`get_ai_service`, `get_memory_service`). Lazy-imports `torch`/`faster-whisper`/`OpenRouterService` only when real modes are enabled; injects lightweight mocks when `AUDIO_INPUT_MODE=mock` or `LLM_PROVIDER=mock`. |
+| `app/core/` | Typed `pydantic-settings` configuration (`config.py`) and async SQLAlchemy engine/session factory (`database.py`). |
+| `app/audio/` | Host microphone capture (`stream.py`, `buffer.py`, `state.py`, `vad.py`, `endpoint.py`), `faster-whisper` (`whisper.py`), and offline audio mocks (`mock.py`). |
+| `app/emotion/` | Abstract `BaseEmotionEngine` contract (`base.py`) and rule-based `HeuristicEmotionEngine` (`engine.py`). |
+| `app/llm/` | Structural `LLMProvider` protocol (`base.py`), `OpenRouterService` (`openrouter.py`), `MockLLMService` (`mock.py`), and `ConversationContextBuilder` (`context.py`). |
+| `app/prompts/` | Versioned plain-text prompt templates (`v1/system_prompt.txt`, `v1/user_context.txt`) loaded via `loader.py` (`PROMPT_VERSION`). See [backend/app/prompts/README.md](../backend/app/prompts/README.md). |
+| `app/services/` | Core business logic: `AIService` (`ai.py`), `DecisionEngine` (`decision.py`), `MemoryService` (`memory.py`), `MQTTService` (`mqtt_service.py`). |
+| `app/mqtt/` | Async `aiomqtt` client singleton (`client.py`), `Publisher` (`publisher.py`), `Subscriber` (`subscriber.py`), topic enum (`topics.py`), and Pydantic command/event models (`models.py`). |
+| `app/models/` & `app/repositories/` | SQLAlchemy 2.0 ORM models (`User`, `Conversation`, `Memory`, `EmotionEvent`) and generic async repository pattern (`BaseRepository`). |
+| `app/schemas/` | Pydantic v2 request, response, and internal pipeline contracts. |
+| `app/utils/` | Root logging setup (`logger.py`, supports `LOG_FORMAT=text` and `LOG_FORMAT=json`). |
+| `app/experimental/` | Standalone event-driven `StreamPipeline` prototype (not wired into `main.py`). |
 
-### `app/services/`
-Contains the core business logic.
-- **`ai.py` (`AIService`)**: The central orchestrator. It manages the pipeline: Audio → STT → Emotion Engine → Decision Engine → LLM. It operates synchronously for real-time processing.
-- **`memory.py` (`MemoryService`)**: High-level wrapper over the Database Repositories. It handles logic like "Get or Create User", "Find Active Conversation", and "Log Interaction" (which writes both Memories and EmotionEvents in one transaction).
-- **`decision.py` (`DecisionEngine`)**: Deterministic rules engine. Based on the anger level (1-5), it decides whether the LLM is allowed to generate a response, whether a strict warning must be appended to the LLM prompt, or whether the system must block the LLM entirely and issue a hardcoded punishment.
+## Testing & Quality Gates
 
-### `app/repositories/`
-- **`base.py` (`BaseRepository`)**: A Generic class utilizing SQLAlchemy `AsyncSession` to provide fundamental CRUD operations (`get_by_id`, `create`, `update`, `delete`).
-- Specific implementations (e.g., `UserRepository`) inherit from `BaseRepository` and add domain-specific queries (e.g., `get_by_username`).
-
-### `app/models/`
-SQLAlchemy 2.0 declarative base models. These represent the exact structure of the PostgreSQL tables.
-
-### `app/schemas/`
-Pydantic V2 models. These validate HTTP inputs and outputs, ensuring the API boundaries are strongly typed and self-documenting in Swagger UI.
-
-## Testing Strategy
-
-- **Pytest**: Used as the standard test runner.
-- **Fixtures**: Heavy use of `pytest.fixture` and `unittest.mock.MagicMock` / `AsyncMock` to isolate layers during unit testing.
-- **Coverage**: The goal is >80% coverage. Currently hovering around 93%. Tests ensure deterministic paths (like the `DecisionEngine` blocking the LLM) are heavily verified.
+- **Unit & integration tests**: `cd backend && uv run pytest -v` (mocks all external I/O — no mic, GPU, database, broker, or API key needed; enforces `fail_under = 80` coverage in `pyproject.toml`).
+- **Linting & formatting**: `uvx ruff check app main.py tests ../evals`
+- **Static type checking**: `uvx --with pydantic --with pydantic-settings --with fastapi --with sqlalchemy --with httpx --with tenacity mypy app main.py`
+- **CI**: Automated via [.github/workflows/ci.yml](../.github/workflows/ci.yml) on pushes and pull requests to `main`.

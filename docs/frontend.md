@@ -1,32 +1,36 @@
 # Frontend Architecture
 
-> **Note**: The frontend is currently **not implemented**. This document outlines the planned architecture for Future Sprints (Week 3+).
+The web dashboard lives in `frontend/` and is built with **Next.js 16 (App Router)**, **React 19**, **TypeScript 5**, **Tailwind CSS 4**, **Recharts**, and **shadcn/ui** components.
 
-## Purpose
+## Components & Capabilities
 
-The frontend will act as a Dashboard for the user to:
-1. View real-time logs of their emotional state and anger levels.
-2. Review past conversations and transcripts.
-3. Monitor their "Calm Score" and other gamified habit-tracking metrics.
-4. Configure hardware settings (e.g., LED brightness, volume, punishment strictness).
+All dashboard views are composed in [frontend/app/page.tsx](../frontend/app/page.tsx) and communicate strictly with the FastAPI REST API via [frontend/lib/api.ts](../frontend/lib/api.ts):
 
-## Proposed Tech Stack
+| Component | Purpose |
+|---|---|
+| `Navbar` ([Navbar.tsx](../frontend/components/Navbar.tsx)) | Displays current anger level pill, backend API status, ESP32 MQTT connection status, and a visible amber **`MOCK MODE`** badge whenever `GET /health` reports `mock_mode: true`. |
+| `AnalyticsSection` ([AnalyticsSection.tsx](../frontend/components/AnalyticsSection.tsx)) | Renders Calm Score (`%` of Level 1–2 interactions), total interaction count, average anger level, Recharts Anger Timeline area chart, and Level 1–5 frequency distribution bar chart. |
+| `AngerGauge` ([AngerGauge.tsx](../frontend/components/AngerGauge.tsx)) | Reactive visual orb showing the current anger level (1–5), `⚡ ACTIVE` vs `⛔ LLM HALTED` decision state, and an expandable de-escalation tip + `DecisionEngine` reasoning panel. |
+| `VoiceController` ([VoiceController.tsx](../frontend/components/VoiceController.tsx)) | Triggers `POST /api/v1/interact` with selectable recording duration (`3s`, `5s`, `10s`) and shows last pipeline processing latency. |
+| `DeviceMirror` ([DeviceMirror.tsx](../frontend/components/DeviceMirror.tsx)) | Visual digital twin of the 1.3" ST7789 240×240 TFT face, scrolling transcript ticker, LED glow state, DFPlayer MP3 track (`0001.mp3`–`0005.mp3`), servo state, and MQTT broker host. |
+| `InteractionFeed` ([InteractionFeed.tsx](../frontend/components/InteractionFeed.tsx)) | Searchable, filterable (`All` / `Anger LV 3–5` / `Calm LV 1–2`) conversation history journal. |
+| Quick Simulator Bar (`page.tsx`) | Client-side Level 1–5 preview buttons to inspect visual states without calling the backend. |
 
-- **Framework**: Next.js (React) or Vue/Nuxt.
-- **Styling**: TailwindCSS.
-- **State Management**: React Query (or Vue Query) for async data fetching, local Zustand/Pinia for UI state.
-- **Charts**: Chart.js or Recharts to visualize anger level fluctuations over time.
+## API Polling & Environment Configuration
 
-## Proposed Routing
+- `page.tsx` polls `GET /health`, `GET /api/v1/dashboard/stats`, `GET /api/v1/dashboard/history?limit=30`, and `GET /api/v1/dashboard/device` every **3.5 seconds** so interactions triggered from `backend/run_voice_loop.py` appear automatically.
+- Copy `frontend/.env.example` to `frontend/.env.local` to configure:
+  - `NEXT_PUBLIC_API_URL` (default: `http://localhost:8000`)
+  - `NEXT_PUBLIC_DEFAULT_USER_ID` (default: `00000000-0000-0000-0000-000000000001`)
+  - `NEXT_PUBLIC_MQTT_BROKER_HOST` (fallback display label when backend is unreachable; default: `localhost`)
 
-- `/`: Dashboard Home. Shows current active conversation, today's average anger level, and quick stats.
-- `/history`: Conversation log. Allows filtering by date and anger severity.
-- `/settings`: User settings. Preferences for the AI tone, hardware controls, and API configurations.
+## Running Locally
 
-## API Integration
-
-The frontend will communicate strictly with the FastAPI backend via REST.
-- `GET /api/v1/users/{username}/dashboard`
-- `GET /api/v1/users/{username}/conversations`
-
-It will NOT connect directly to the database or the AI models.
+```bash
+cd frontend
+npm install
+npm run dev       # http://localhost:3000
+npm run lint      # ESLint
+npx tsc --noEmit  # TypeScript check
+npm run build     # Production build (requires network for Google Fonts Geist/Geist Mono)
+```

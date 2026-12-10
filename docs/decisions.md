@@ -37,7 +37,7 @@ This document tracks important technical decisions made during the development o
 
 ## ADR 004: PostgreSQL over SQLite
 
-**Date**: July 2026 (Sprint 11)
+**Date**: July 2026
 **Decision**: Migrated the core database engine from SQLite to PostgreSQL using `asyncpg`.
-**Reason**: To support concurrent AI processing and future heavy read/write operations from the upcoming IoT hardware polling without database locking issues (which SQLite is notorious for under concurrency).
-**Tradeoffs**: Requires a separate running database service (e.g., Docker container), complicating local setup slightly compared to a flat `.db` file.
+**Reason**: To support concurrent async API requests, dashboard polling, and IoT event logging without SQLite write-locking bottlenecks.
+**Tradeoffs**: Requires a running PostgreSQL service (provided via `docker-compose.yml`), adding minimal setup overhead compared to a flat `.db` file.
