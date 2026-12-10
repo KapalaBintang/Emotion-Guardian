@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import uuid
-from typing import Callable, Awaitable
+from typing import Awaitable, Callable
 
 import aiomqtt
 from pydantic import BaseModel
@@ -56,7 +56,7 @@ class MQTTClient:
         settings = get_settings()
         # Use a unique client ID per process instance to prevent broker kick-out collisions
         client_id = self._custom_client_id or f"{settings.mqtt_client_id}_{uuid.uuid4().hex[:6]}"
-        
+
         while not self._stop_event.is_set():
             try:
                 async with aiomqtt.Client(
@@ -71,15 +71,15 @@ class MQTTClient:
                     self.client = client
                     self._connected.set()
                     logger.info("MQTT connected")
-                    
+
                     # Subscribe to all device events
                     await client.subscribe("emotion_guardian/device/#", qos=settings.mqtt_qos)
-                    
+
                     async for message in client.messages:
                         for cb in self._callbacks:
                             # Spawn task for each callback to prevent blocking the message loop
                             asyncio.create_task(cb(message))
-                            
+
             except aiomqtt.MqttError as e:
                 self._connected.clear()
                 self.client = None
@@ -100,7 +100,7 @@ class MQTTClient:
         if not self._connected.is_set() or self.client is None:
             logger.error(f"MQTT not connected. Cannot publish to {topic}")
             raise MQTTPublishError("MQTT client is disconnected")
-            
+
         try:
             raw_payload = payload.model_dump_json() if isinstance(payload, BaseModel) else str(payload)
             await self.client.publish(topic, payload=raw_payload, qos=qos, retain=retain)

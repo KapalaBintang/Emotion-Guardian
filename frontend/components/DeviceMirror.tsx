@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Cpu, Music, Radio, Sliders, Volume2, HardDrive } from "lucide-react";
+import { Radio, Sliders, Volume2, HardDrive } from "lucide-react";
 
 interface DeviceMirrorProps {
   level: number;
@@ -13,7 +13,6 @@ interface DeviceMirrorProps {
 
 export const DeviceMirror: React.FC<DeviceMirrorProps> = ({
   level = 1,
-  emotion = "neutral",
   message = "Guardian stands by ready to assist.",
   mqttConnected = true,
   brokerHost = "localhost",

@@ -35,12 +35,12 @@ class EndpointDetector:
     def record(self, output_path: str | Path) -> dict[str, float]:
         """
         Starts the endpoint detection pipeline and blocks until recording completes.
-        
+
         Returns:
             dict: Profiling metrics.
         """
         output_path = Path(output_path)
-        
+
         self.buffer.clear()
         self.vad.reset_states()
         self.state_machine.reset()
@@ -55,7 +55,7 @@ class EndpointDetector:
         silence_duration_total = 0.0
 
         logger.info("Waiting for speech...")
-        
+
         with self.stream:
             while self.state_machine.state != RecordingState.COMPLETED:
                 try:
@@ -63,7 +63,7 @@ class EndpointDetector:
                     chunk = self.stream.read_chunk(timeout=0.1)
                 except queue.Empty:
                     continue
-                
+
                 # Check for speech
                 has_speech = self.vad.detect_chunk(chunk, threshold=self.settings.speech_threshold)
                 current_time = time.perf_counter()
@@ -109,7 +109,7 @@ class EndpointDetector:
                         endpoint_detected_time = current_time
                         logger.info("Endpoint reached.")
                         self.state_machine.silence_timeout()
-                        
+
                     # Check max length
                     if (current_time - recording_start_time) >= self.settings.max_recording_length_s:
                         logger.warning("Max recording length reached.")
@@ -120,10 +120,10 @@ class EndpointDetector:
                     self.state_machine.finish()
 
         logger.info("Recording finished.")
-        
+
         # Save output
         self.buffer.save_to_wav(output_path)
-        
+
         # Calculate final metrics
         recording_duration = current_time - recording_start_time if recording_start_time > 0 else 0
         waiting_duration = recording_start_time - waiting_start_time if recording_start_time > 0 else current_time - waiting_start_time

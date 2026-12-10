@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Mic, MicOff, Loader2, Volume2, Sparkles, AlertCircle, Clock, Zap } from "lucide-react";
+import { Mic, Sparkles, AlertCircle, Zap } from "lucide-react";
 import { triggerInteract, InteractionResponseData } from "@/lib/api";
 
 interface VoiceControllerProps {

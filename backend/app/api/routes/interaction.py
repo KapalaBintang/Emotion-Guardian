@@ -31,14 +31,18 @@ async def process_interaction(
     logger.info(f"POST /interact — duration={request.duration}s, user_id={request.user_id}")
 
     settings = get_settings()
-    kwargs = dict(
-        duration=request.duration,
-        user_id=request.user_id,
-        memory_service=memory_service,
-    )
     if request.transcript is not None and settings.audio_input_mode == "mock":
-        kwargs["mock_transcript"] = request.transcript
-
-    result = await ai_service.process_interaction(**kwargs)
+        result = await ai_service.process_interaction(
+            duration=request.duration,
+            user_id=request.user_id,
+            memory_service=memory_service,
+            mock_transcript=request.transcript,
+        )
+    else:
+        result = await ai_service.process_interaction(
+            duration=request.duration,
+            user_id=request.user_id,
+            memory_service=memory_service,
+        )
 
     return InteractionResponse(status="success", data=result)

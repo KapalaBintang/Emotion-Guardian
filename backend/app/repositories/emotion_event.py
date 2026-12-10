@@ -1,9 +1,11 @@
 import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.emotion_event import EmotionEvent
 from app.repositories.base import BaseRepository
+
 
 class EmotionEventRepository(BaseRepository[EmotionEvent]):
     def __init__(self, session: AsyncSession):

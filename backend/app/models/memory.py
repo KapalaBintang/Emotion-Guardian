@@ -1,10 +1,12 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, DateTime, ForeignKey, Text
+
+from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID, JSONB
 
 from app.core.database import Base
+
 
 class Memory(Base):
     __tablename__ = "memories"
@@ -14,14 +16,14 @@ class Memory(Base):
     role: Mapped[str] = mapped_column(String, nullable=False) # 'user', 'ai', 'system'
     content: Mapped[str] = mapped_column(Text, nullable=False)
     timestamp: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), 
+        DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False
     )
-    metadata_col: Mapped[dict | None] = mapped_column(JSONB, nullable=True) 
+    metadata_col: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     # Prepared for future pgvector extension:
     # embedding = mapped_column(Vector(1536))
-    
+
     # Relationships
     conversation = relationship("Conversation", backref="memories")

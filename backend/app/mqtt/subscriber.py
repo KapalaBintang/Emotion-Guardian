@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 
@@ -8,8 +7,8 @@ from app.mqtt.client import MQTTClient
 from app.mqtt.models import (
     ActionCompletedEvent,
     DeviceStatusEvent,
-    HeartbeatEvent,
     HardwareErrorEvent,
+    HeartbeatEvent,
 )
 from app.mqtt.topics import MQTTTopic
 
@@ -82,14 +81,16 @@ class Subscriber:
         """Route generic device events — errors or action completions."""
         try:
             if "error_code" in payload:
-                event = HardwareErrorEvent.model_validate(payload)
+                error_event = HardwareErrorEvent.model_validate(payload)
                 logger.error(
-                    f"Hardware error on {event.component}: [{event.error_code}] {event.message}"
+                    f"Hardware error on {error_event.component}: "
+                    f"[{error_event.error_code}] {error_event.message}"
                 )
             else:
-                event = ActionCompletedEvent.model_validate(payload)
+                completed_event = ActionCompletedEvent.model_validate(payload)
                 logger.info(
-                    f"Action {event.action_id} on {event.component}: {event.status}"
+                    f"Action {completed_event.action_id} on {completed_event.component}: "
+                    f"{completed_event.status}"
                 )
         except Exception as e:
             logger.error(f"Invalid device event payload: {e}")

@@ -1,20 +1,20 @@
-import pytest
 from app.services.decision import DecisionEngine
+
 
 def test_decision_engine_level_1_or_2():
     engine = DecisionEngine()
-    
+
     # None should default to safe
     res_none = engine.evaluate(None)
     assert res_none.warning_level == 0
     assert res_none.punishment_type == "none"
     assert res_none.system_action == "proceed_to_llm"
-    
+
     # Level 1
     res_1 = engine.evaluate(1)
     assert res_1.warning_level == 0
     assert res_1.reward_type == "positive_reinforcement"
-    
+
     # Level 2
     res_2 = engine.evaluate(2)
     assert res_2.warning_level == 0

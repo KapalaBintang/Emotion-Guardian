@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+
 class TranscriptionResult(BaseModel):
     """
     Structured object representing the result of speech-to-text transcription.

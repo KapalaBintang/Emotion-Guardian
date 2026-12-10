@@ -12,8 +12,6 @@ import numpy as np
 import soundfile as sf
 from dotenv import load_dotenv
 
-load_dotenv()
-
 from app.audio.vad import VoiceActivityDetector
 from app.audio.whisper import WhisperService
 from app.core.config import get_settings
@@ -28,8 +26,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(level
 logger = logging.getLogger("simulator")
 
 async def main():
+    load_dotenv()
     settings = get_settings()
-    
+
     # Initialize components
     event_bus = EventBus()
     state_manager = ConversationStateManager(cooldown_ms=settings.cooldown_ms)
@@ -43,11 +42,11 @@ async def main():
             class MockResponse:
                 response = f"Simulated response to: {transcript}"
             return MockResponse()
-    
+
     llm = MockLLM()
-    
+
     # Skip Memory and MQTT for standalone test
-    pipeline = StreamPipeline(
+    StreamPipeline(
         event_bus=event_bus,
         state_manager=state_manager,
         whisper=whisper,
@@ -57,9 +56,9 @@ async def main():
         memory_service=None,
         mqtt_service=None
     )
-    
+
     recorder = StreamRecorder(event_bus, vad)
-    
+
     # Load optional WAV path from CLI arg, or synthesize a 1.5s tone
     if len(sys.argv) > 1 and Path(sys.argv[1]).exists():
         audio_data, sr = sf.read(sys.argv[1], dtype="float32", always_2d=False)
@@ -69,9 +68,9 @@ async def main():
         sr = settings.stream_sample_rate
         t = np.linspace(0, 1.5, int(sr * 1.5), endpoint=False)
         audio_data = (np.sin(2 * np.pi * 440 * t) * 0.25).astype(np.float32)
-        
+
     chunk_size = recorder.chunk_size
-    
+
     chunks = []
     for i in range(0, len(audio_data), chunk_size):
         chunk = audio_data[i:i+chunk_size]
@@ -85,7 +84,7 @@ async def main():
         def __init__(self):
             self.sequence = []
             self.idx = 0
-            
+
         def read_chunk(self, timeout=0.1):
             if self.idx >= len(self.sequence):
                 time.sleep(0.1)
@@ -97,15 +96,15 @@ async def main():
 
         def start(self): pass
         def stop(self): pass
-        
+
     mock_stream = MockStream()
-    
+
     # Sequence: 1s silence, then dummy speech, then 2s silence, then dummy speech again (interrupt test if fast enough, or just 2nd utterance)
     logger.info("Building mock audio sequence...")
     silence_1s = [silence_chunk] * int(1.0 * sr / chunk_size)
     silence_2s = [silence_chunk] * int(2.0 * sr / chunk_size)
     silence_5s = [silence_chunk] * int(5.0 * sr / chunk_size)
-    
+
     mock_stream.sequence.extend(silence_1s)
     mock_stream.sequence.extend(chunks) # Utterance 1
     mock_stream.sequence.extend(silence_2s) # Trigger silence timeout, start processing
@@ -113,19 +112,19 @@ async def main():
     mock_stream.sequence.extend(silence_5s) # Wait for processing
 
     recorder.stream = mock_stream
-    
+
     # Start the recorder loop manually as a task
     logger.info("Starting recorder loop...")
     recorder._running = True
     vad.reset_states()
     task = asyncio.create_task(recorder._process_loop())
-    
+
     # Wait for the sequence to complete processing
     try:
         # Give enough time for the pipeline to finish both utterances
         total_audio_time = len(mock_stream.sequence) * (settings.frame_duration_ms / 1000.0)
         logger.info(f"Simulating {total_audio_time:.1f}s of audio...")
-        await asyncio.sleep(total_audio_time + 15.0) 
+        await asyncio.sleep(total_audio_time + 15.0)
     except KeyboardInterrupt:
         pass
     finally:

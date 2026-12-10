@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { MessageSquare, User, Bot, Clock, Volume2, ShieldAlert, Search, Filter } from "lucide-react";
+import { User, Bot, Clock, Volume2, ShieldAlert, Search } from "lucide-react";
 import { InteractionHistoryItem } from "@/lib/api";
 
 interface InteractionFeedProps {

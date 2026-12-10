@@ -10,6 +10,7 @@ from time import perf_counter
 
 import httpx
 from langchain_openai import ChatOpenAI
+from pydantic import SecretStr
 from tenacity import (
     retry,
     retry_if_exception_type,
@@ -88,10 +89,10 @@ class OpenRouterService(LLMProvider):
 
         self._llm = ChatOpenAI(
             model=settings.openrouter_model,
-            api_key=settings.openrouter_api_key,
+            api_key=SecretStr(settings.openrouter_api_key),
             base_url=settings.openrouter_base_url,
             temperature=settings.llm_temperature,
-            max_tokens=settings.llm_max_tokens,
+            max_completion_tokens=settings.llm_max_tokens,
             max_retries=0,
             http_async_client=self._http_client,
         )

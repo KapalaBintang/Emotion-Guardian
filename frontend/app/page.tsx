@@ -18,7 +18,7 @@ import {
   HealthStatus,
   InteractionResponseData,
 } from "@/lib/api";
-import { SlidersHorizontal, Sparkles } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 
 export default function Home() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -79,9 +79,16 @@ export default function Home() {
 
   // Poll for background loop updates (from run_voice_loop.py)
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 3500);
-    return () => clearInterval(interval);
+    const initialTimer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    const interval = setInterval(() => {
+      void loadData();
+    }, 3500);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
   }, [loadData]);
 
   // Handle immediate update from VoiceController

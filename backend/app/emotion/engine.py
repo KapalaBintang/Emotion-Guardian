@@ -1,6 +1,6 @@
 import logging
-import string
 import re
+import string
 from pathlib import Path
 
 import numpy as np

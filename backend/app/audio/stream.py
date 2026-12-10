@@ -29,7 +29,7 @@ class VoiceStream:
         """
         if status:
             logger.warning(f"Audio stream status: {status}")
-        
+
         # Copy the data so we don't hold a reference to the sounddevice buffer
         self._queue.put(indata.copy())
 
@@ -39,9 +39,9 @@ class VoiceStream:
         """
         if self._stream is not None:
             return
-            
+
         logger.debug(f"Starting audio stream (chunk size: {self.chunk_size})")
-        
+
         # Clear the queue from any previous runs
         while not self._queue.empty():
             self._queue.get()

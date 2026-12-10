@@ -26,7 +26,7 @@ class ConversationContextBuilder:
         decision_text: str
     ) -> list[BaseMessage]:
         messages: list[BaseMessage] = [SystemMessage(content=system_prompt)]
-        
+
         # Reconstruct the conversation flow (filtering out stale canned AI responses)
         last_ai_content = None
         for mem in history:
@@ -38,7 +38,7 @@ class ConversationContextBuilder:
                 if not is_canned and mem.content != last_ai_content:
                     messages.append(AIMessage(content=mem.content))
                     last_ai_content = mem.content
-                
+
         # Append the current interaction context
         emotion_desc = emotion
         if level >= 2 and emotion == "neutral":
@@ -51,5 +51,5 @@ class ConversationContextBuilder:
             decision_text=decision_text,
         )
         messages.append(HumanMessage(content=current_content))
-        
+
         return messages

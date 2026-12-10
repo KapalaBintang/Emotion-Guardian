@@ -6,9 +6,9 @@ satisfies this protocol and can be injected into AIService without changes.
 """
 from typing import Protocol, runtime_checkable
 
-from app.schemas.llm import LLMResponse
-from app.schemas.decision import DecisionResult
 from app.models.memory import Memory
+from app.schemas.decision import DecisionResult
+from app.schemas.llm import LLMResponse
 
 
 @runtime_checkable

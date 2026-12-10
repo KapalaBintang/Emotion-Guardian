@@ -1,9 +1,11 @@
 import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.conversation import Conversation
 from app.repositories.base import BaseRepository
+
 
 class ConversationRepository(BaseRepository[Conversation]):
     def __init__(self, session: AsyncSession):

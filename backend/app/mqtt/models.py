@@ -2,7 +2,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 # ── Commands (Backend -> Device) ──────────────────────────────────────────────
 
 class SystemCommand(BaseModel):

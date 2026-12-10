@@ -1,19 +1,20 @@
 import uuid
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import User
 from app.models.conversation import Conversation
 from app.models.emotion_event import EmotionEvent
 from app.models.memory import Memory
-
-from app.repositories.user import UserRepository
+from app.models.user import User
 from app.repositories.conversation import ConversationRepository
 from app.repositories.emotion_event import EmotionEventRepository
 from app.repositories.memory import MemoryRepository
+from app.repositories.user import UserRepository
+
 
 class MemoryService:
     """
-    Coordinates database operations for user interactions, memory storage, 
+    Coordinates database operations for user interactions, memory storage,
     and conversation tracking using the Repository pattern.
     """
     def __init__(self, session: AsyncSession):
@@ -49,15 +50,15 @@ class MemoryService:
         return conv
 
     async def log_interaction(
-        self, 
-        conversation_id: uuid.UUID, 
-        user_text: str, 
-        ai_text: str, 
-        emotion_label: str, 
+        self,
+        conversation_id: uuid.UUID,
+        user_text: str,
+        ai_text: str,
+        emotion_label: str,
         anger_level: int
     ) -> None:
         """
-        Logs a full interaction cycle: the emotion event, the user's transcript, 
+        Logs a full interaction cycle: the emotion event, the user's transcript,
         and the AI's response.
         """
         # 1. Log emotion event

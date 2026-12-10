@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-lint-and-typecheck:
+    name: Backend Lint (ruff) & Type Check (mypy)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Run ruff check
+        run: uvx ruff check app main.py tests ../evals
+
+      - name: Run mypy (non-strict)
+        run: uvx --with pydantic --with pydantic-settings --with fastapi --with sqlalchemy --with httpx --with tenacity mypy app main.py
+
+  backend-test:
+    name: Backend Tests (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      OPENROUTER_API_KEY: fake_ci_key
+      LLM_PROVIDER: mock
+      AUDIO_INPUT_MODE: mock
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install audio system libraries
+        run: sudo apt-get update && sudo apt-get install -y libsndfile1 libportaudio2
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install backend dependencies (CPU-only PyTorch for fast CI)
+        run: |
+          uv sync --frozen
+          uv pip install --index-url https://download.pytorch.org/whl/cpu torch torchaudio
+
+      - name: Run pytest with coverage
+        run: uv run pytest -v
+
+      - name: Run offline heuristic eval smoke check
+        run: uv run python ../evals/run_eval.py
+
+  frontend:
+    name: Frontend Lint & Build (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Production build
+        run: npm run build
+
+  docker-build:
+    name: Docker Build (Backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image (cached, no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

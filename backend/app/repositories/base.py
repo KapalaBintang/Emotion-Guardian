@@ -1,7 +1,8 @@
-from typing import Generic, TypeVar, Type
 import uuid
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Generic, Type, TypeVar
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Base
 

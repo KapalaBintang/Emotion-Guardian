@@ -1,5 +1,5 @@
-import pytest
 from app.audio.state import RecordingState, RecordingStateMachine
+
 
 def test_initial_state():
     sm = RecordingStateMachine()

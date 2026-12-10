@@ -2,13 +2,7 @@
 
 import React, { useState } from "react";
 import {
-  ShieldCheck,
-  ShieldAlert,
-  ShieldX,
-  Flame,
   Wind,
-  CheckCircle2,
-  Sparkles,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";

@@ -6,7 +6,6 @@ import pytest
 
 from app.emotion.engine import HeuristicEmotionEngine
 
-
 # ── Volume Analysis ───────────────────────────────────────────────────────────
 
 def test_volume_mono_silent_audio(mocker):

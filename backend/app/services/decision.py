@@ -1,5 +1,6 @@
 from app.schemas.decision import DecisionResult
 
+
 class DecisionEngine:
     """
     Deterministic rules engine to evaluate emotion levels and output strict decisions.
@@ -15,7 +16,7 @@ class DecisionEngine:
                 system_action="proceed_to_llm",
                 reasoning=f"Anger level {anger_level} is within acceptable limits."
             )
-        
+
         elif anger_level == 3:
             return DecisionResult(
                 warning_level=1,
@@ -24,7 +25,7 @@ class DecisionEngine:
                 system_action="proceed_to_llm",
                 reasoning="Anger level 3 requires a mild warning."
             )
-        
+
         elif anger_level == 4:
             return DecisionResult(
                 warning_level=2,
@@ -33,7 +34,7 @@ class DecisionEngine:
                 system_action="proceed_to_llm",
                 reasoning="Anger level 4 requires a stern warning."
             )
-        
+
         else:
             # Level 5
             return DecisionResult(

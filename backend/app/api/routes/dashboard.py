@@ -1,6 +1,7 @@
 import logging
+
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, func, desc
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -9,7 +10,7 @@ from app.models.emotion_event import EmotionEvent
 from app.models.memory import Memory
 from app.mqtt.client import MQTTClient
 from app.mqtt.topics import MQTTTopic
-from app.schemas.dashboard import DashboardStats, InteractionHistoryItem, DeviceStatus
+from app.schemas.dashboard import DashboardStats, DeviceStatus, InteractionHistoryItem
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

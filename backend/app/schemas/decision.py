@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+
 class DecisionResult(BaseModel):
     warning_level: int       # 0 (none), 1 (mild), 2 (moderate), 3 (severe)
     punishment_type: str     # "none", "warning_message", "refusal", "timeout"

@@ -32,14 +32,14 @@ class StreamRecorder:
         self.sample_rate = self.settings.stream_sample_rate
         # Use the exact sample size Silero requires (e.g. 512 samples)
         self.chunk_size = self.settings.audio_chunk_size_samples
-        
+
         # Pre-roll buffer to keep history before speech started
         pre_roll_chunks = max(1, int((self.settings.pre_roll_ms / 1000.0) * self.sample_rate / self.chunk_size))
-        self.pre_roll_buffer = deque(maxlen=pre_roll_chunks)
-        
+        self.pre_roll_buffer: deque[np.ndarray] = deque(maxlen=pre_roll_chunks)
+
         # Main recording buffer for the current utterance
         self.recording_buffer: list[np.ndarray] = []
-        
+
         self.is_recording = False
         self.silence_start_time: Optional[float] = None
         self.recording_start_time: Optional[float] = None
@@ -56,7 +56,7 @@ class StreamRecorder:
         """Starts the continuous microphone stream and processing loop."""
         if self._running:
             return
-            
+
         logger.info("Starting StreamRecorder...")
         self.stream.start()
         self.vad.reset_states()
@@ -67,7 +67,7 @@ class StreamRecorder:
         """Stops the stream and processing loop."""
         if not self._running:
             return
-            
+
         logger.info("Stopping StreamRecorder...")
         self._running = False
         self.stream.stop()
@@ -91,7 +91,7 @@ class StreamRecorder:
             is_speech = await asyncio.get_event_loop().run_in_executor(
                 None, self.vad.detect_chunk, chunk, self.settings.speech_threshold
             )
-            
+
             now = time.time()
 
             if self.is_recording:
@@ -105,7 +105,7 @@ class StreamRecorder:
                         await self._finish_recording(now)
                 else:
                     self.silence_start_time = None
-                    
+
                 # Check for max utterance length timeout
                 if self.recording_start_time and (now - self.recording_start_time) >= self.settings.max_utterance_seconds:
                     logger.warning("Max utterance length reached, forcing speech end.")
@@ -118,10 +118,10 @@ class StreamRecorder:
                     self.is_recording = True
                     self.recording_start_time = now
                     self.silence_start_time = None
-                    
+
                     # Move pre-roll buffer into recording buffer
                     self.recording_buffer.extend(self.pre_roll_buffer)
-                    
+
                     logger.debug("VAD detected speech. Started recording.")
                     await self.event_bus.publish(SpeechStarted(timestamp=now))
 
@@ -129,7 +129,7 @@ class StreamRecorder:
         """Finalizes the utterance and publishes SpeechEnded with WAV bytes."""
         logger.debug(f"VAD detected silence. Finished recording ({len(self.recording_buffer)} chunks).")
         self.is_recording = False
-        
+
         if len(self.recording_buffer) > 0:
             # Concatenate all chunks
             audio_data = np.concatenate(self.recording_buffer)

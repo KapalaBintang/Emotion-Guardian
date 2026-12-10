@@ -4,7 +4,7 @@ import time
 import uuid
 from pathlib import Path
 from time import perf_counter
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -14,11 +14,6 @@ from app.schemas.pipeline import PipelineResult
 from app.services.decision import DecisionEngine
 from app.services.memory import MemoryService
 from app.services.mqtt_service import MQTTService
-
-if TYPE_CHECKING:
-    from app.audio.endpoint import EndpointDetector
-    from app.audio.vad import VoiceActivityDetector
-    from app.audio.whisper import WhisperService
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +26,9 @@ class AIService:
 
     def __init__(
         self,
-        endpoint_detector: "EndpointDetector | Any",
-        vad: "VoiceActivityDetector | Any",
-        whisper: "WhisperService | Any",
+        endpoint_detector: Any,
+        vad: Any,
+        whisper: Any,
         emotion_engine: BaseEmotionEngine,
         decision_engine: DecisionEngine,
         llm: LLMProvider,
@@ -101,7 +96,7 @@ class AIService:
             user = await memory_service.get_user_by_id(user_id)
             if not user:
                 raise HTTPException(status_code=404, detail="User not found")
-            
+
             conversation = await memory_service.get_active_conversation(user_id)
 
             # Step 1 & 2: Streaming Endpoint Detection (Records and performs VAD simultaneously)
@@ -114,7 +109,7 @@ class AIService:
                 endpoint_metrics = self.endpoint_detector.record(
                     output_path=resolved_audio_path,
                 )
-            
+
             # Merge metrics
             for k, v in endpoint_metrics.items():
                 timings[k] = v

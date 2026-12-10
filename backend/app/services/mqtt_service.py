@@ -1,4 +1,5 @@
 import logging
+from typing import Literal
 
 from app.mqtt.client import MQTTClient
 from app.mqtt.exceptions import MQTTPublishError
@@ -82,7 +83,7 @@ class MQTTService:
             led_state = "green"
 
         # 2. Map Servo
-        servo_state = "center"
+        servo_state: Literal["center", "shake", "nod", "none", "warning", "danger", "calm"] = "center"
         if emotion == "anger":
             if anger_level >= 5:
                 servo_state = "danger"

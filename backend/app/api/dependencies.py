@@ -1,5 +1,6 @@
-from functools import lru_cache
 import logging
+from functools import lru_cache
+from typing import Any
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,10 @@ def get_ai_service() -> AIService:
     requires neither a microphone nor an API key.
     """
     settings = get_settings()
+
+    endpoint_detector: Any
+    vad: Any
+    whisper: Any
 
     if settings.audio_input_mode == "mock":
         from app.audio.mock import (

@@ -11,7 +11,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import soundfile as sf
 
@@ -63,13 +63,13 @@ class StreamPipeline:
         self.settings = get_settings()
 
         # Profiling and Context
-        self.timings = {}
+        self.timings: dict[str, float] = {}
         self.pipeline_start_time = 0.0
         self.active_temp_file: Optional[Path] = None
         self.current_user_id: Optional[uuid.UUID] = None
         self.current_conversation_id: Optional[uuid.UUID] = None
         self.current_transcript = ""
-        self.current_emotion_result = None
+        self.current_emotion_result: Any = None
 
         # Task tracking for interrupts
         self.processing_task: Optional[asyncio.Task] = None
@@ -88,11 +88,11 @@ class StreamPipeline:
         # If we were thinking or speaking, this is an interrupt!
         if self.state.state in [ConversationState.THINKING, ConversationState.SPEAKING]:
             logger.warning("[INTERRUPT] User started speaking during AI processing/playback!")
-            
+
             # Cancel ongoing processing
             if self.processing_task and not self.processing_task.done():
                 self.processing_task.cancel()
-            
+
             # Reset state
             self.state.reset_to_listening()
 
@@ -101,7 +101,7 @@ class StreamPipeline:
                 action="interrupt",
                 payload={"hardware": {"speaker": 0, "servo": "center", "led": "off"}}
             ))
-        
+
         # Now transition to recording if allowed
         if self.state.transition_to(ConversationState.RECORDING):
             logger.info("Pipeline: RECORDING")
@@ -113,7 +113,7 @@ class StreamPipeline:
     async def on_speech_ended(self, event: SpeechEnded):
         if self.state.state != ConversationState.RECORDING:
             return
-            
+
         if not self.state.transition_to(ConversationState.THINKING):
             return
 
@@ -125,7 +125,7 @@ class StreamPipeline:
         fd, path = tempfile.mkstemp(prefix="emotion_guardian_stream_", suffix=".wav")
         os.write(fd, event.audio_data)
         os.close(fd)
-        
+
         self.active_temp_file = Path(path)
 
         # Dispatch Whisper in a separate task so event loop is not blocked
@@ -139,7 +139,7 @@ class StreamPipeline:
                 None, self.whisper.transcribe, audio_path
             )
             self.timings["Whisper"] = time.perf_counter() - start
-            
+
             if result.text.strip():
                 self.current_transcript = result.text
                 await self.bus.publish(TranscriptionCompleted(text=result.text))
@@ -158,7 +158,7 @@ class StreamPipeline:
     async def on_transcription_completed(self, event: TranscriptionCompleted):
         if self.state.state != ConversationState.THINKING:
             return
-            
+
         logger.info(f"Transcript: {event.text}")
         self.processing_task = asyncio.create_task(self._run_emotion(event.text))
 
@@ -175,14 +175,18 @@ class StreamPipeline:
     async def _run_emotion(self, text: str):
         try:
             start = time.perf_counter()
-            duration = self._get_audio_duration(self.active_temp_file)
+            audio_path = self.active_temp_file
+            if audio_path is None:
+                self.state.reset_to_listening()
+                return
+            duration = self._get_audio_duration(audio_path)
             # Emotion is synchronous, run in executor
             result = await asyncio.get_running_loop().run_in_executor(
-                None, self.emotion_engine.analyze, self.active_temp_file, text, duration
+                None, self.emotion_engine.analyze, audio_path, text, duration
             )
             self.timings["Emotion"] = time.perf_counter() - start
             self.current_emotion_result = result
-            
+
             await self.bus.publish(EmotionDetected(emotion=result.emotion, level=result.level))
         except asyncio.CancelledError:
             logger.debug("Emotion task cancelled due to interrupt.")
@@ -195,7 +199,7 @@ class StreamPipeline:
     async def on_emotion_detected(self, event: EmotionDetected):
         if self.state.state != ConversationState.THINKING:
             return
-            
+
         self.processing_task = asyncio.create_task(self._run_decision(event.level, event.emotion))
 
     async def _run_decision(self, level: int, emotion: str):
@@ -205,7 +209,7 @@ class StreamPipeline:
                 None, self.decision_engine.evaluate, level
             )
             self.timings["Decision"] = time.perf_counter() - start
-            
+
             await self.bus.publish(DecisionGenerated(
                 system_action=decision.system_action,
                 system_message=decision.system_message,
@@ -222,7 +226,7 @@ class StreamPipeline:
     async def on_decision_generated(self, event: DecisionGenerated):
         if self.state.state != ConversationState.THINKING:
             return
-            
+
         # Notify device of processing
         await self.bus.publish(HardwareTriggered(
             action="processing",
@@ -239,16 +243,16 @@ class StreamPipeline:
     async def _run_llm(self, decision):
         try:
             start = time.perf_counter()
-            
+
             if not self.current_user_id:
                 # We need a user to fetch history
                 # In real scenario, user ID should be managed outside, but we simulate one for now if None
                 pass
-                
+
             history = []
             if self.current_conversation_id and self.memory:
                 history = await self.memory.get_conversation_history(self.current_conversation_id, limit=20)
-                
+
             llm_result = await self.llm.chat(
                 transcript=self.current_transcript,
                 emotion=self.current_emotion_result.emotion if self.current_emotion_result else "neutral",
@@ -256,9 +260,9 @@ class StreamPipeline:
                 decision=decision,
                 history=history
             )
-            
+
             self.timings["LLM"] = time.perf_counter() - start
-            
+
             await self.bus.publish(LLMCompleted(response=llm_result.response))
         except asyncio.CancelledError:
             logger.debug("LLM task cancelled due to interrupt.")
@@ -274,7 +278,7 @@ class StreamPipeline:
 
         # Publish MQTT
         start = time.perf_counter()
-        
+
         # In a real scenario we persist to memory here
         if self.memory and self.current_conversation_id:
             try:
@@ -293,10 +297,10 @@ class StreamPipeline:
             "anger_level": self.current_emotion_result.level if self.current_emotion_result else 0,
             "message": event.response,
         }
-        
+
         await self.bus.publish(HardwareTriggered(action="action", payload=payload))
         self.timings["MQTT"] = time.perf_counter() - start
-        
+
         total = time.perf_counter() - self.pipeline_start_time
 
         logger.info("==============================")
@@ -305,7 +309,7 @@ class StreamPipeline:
             logger.info(f"{name:<15} {value:.2f} s")
         logger.info(f"{'TOTAL':<15} {total:.2f} s")
         logger.info("==============================")
-        
+
         self._cleanup_audio()
 
         # Transition to SPEAKING and then COOLDOWN
@@ -321,7 +325,7 @@ class StreamPipeline:
         """Sends MQTT messages for hardware actions."""
         if not self.mqtt:
             return
-            
+
         try:
             if event.action == "interrupt":
                 await self.mqtt.notify_interrupt()

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Shield, Radio, Cpu, Activity, Waves } from "lucide-react";
+import { Waves } from "lucide-react";
 
 interface NavbarProps {
   backendConnected: boolean;

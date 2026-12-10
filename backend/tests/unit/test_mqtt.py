@@ -21,7 +21,6 @@ from app.mqtt.models import (
 )
 from app.mqtt.topics import MQTTTopic
 
-
 # ── Command Model Validation ──────────────────────────────────────────────────
 
 class TestCommandModels:

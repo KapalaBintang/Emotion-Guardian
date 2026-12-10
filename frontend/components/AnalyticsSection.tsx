@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { TrendingUp, ShieldCheck, Activity, BarChart2 } from "lucide-react";
+import { TrendingUp, ShieldCheck, BarChart2 } from "lucide-react";
 import { DashboardStats } from "@/lib/api";
 import {
   AreaChart,

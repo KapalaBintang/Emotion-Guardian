@@ -5,7 +5,6 @@ Not wired into main.py.
 import logging
 import time
 from enum import Enum, auto
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
