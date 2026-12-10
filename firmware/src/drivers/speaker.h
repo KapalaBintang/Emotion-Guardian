@@ -3,7 +3,7 @@
 #include <DFRobotDFPlayerMini.h>
 
 // ============================================================
-//  Speaker — DFPlayer Mini driver via HardwareSerial (Sprint 16)
+//  Speaker — DFPlayer Mini driver via HardwareSerial
 //  UART2: TX=GPIO16, RX=GPIO17 (connected to DFPlayer RX/TX).
 // ============================================================
 

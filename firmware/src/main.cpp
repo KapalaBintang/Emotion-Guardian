@@ -1,5 +1,5 @@
 // ============================================================
-//  Emotion Guardian — Sprint 17 Main Entry Point
+//  Emotion Guardian — ESP32 Main Entry Point
 //  MQTT Integration & AI Action Engine
 // ============================================================
 

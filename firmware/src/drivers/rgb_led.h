@@ -3,7 +3,7 @@
 #include <FastLED.h>
 
 // ============================================================
-//  RGBLed — WS2812B NeoPixel driver via FastLED (Sprint 16)
+//  RGBLed — WS2812B NeoPixel driver via FastLED
 //  Non-blocking breathe animation using millis() + sine curve.
 // ============================================================
 

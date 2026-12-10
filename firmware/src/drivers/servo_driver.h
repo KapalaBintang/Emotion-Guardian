@@ -3,7 +3,7 @@
 #include <ESP32Servo.h>
 
 // ============================================================
-//  ServoDriver — non-blocking servo controller (Sprint 16)
+//  ServoDriver — non-blocking servo controller
 //  Uses ESP32Servo library for proper ESP32 PWM channels.
 //  Sequences (nod, shake) are stepped with millis().
 // ============================================================

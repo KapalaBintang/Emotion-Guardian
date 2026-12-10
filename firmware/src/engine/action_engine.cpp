@@ -54,10 +54,7 @@ void ActionEngine::handleLED(const char* cmd) {
     else if (c == "orange")     _led.orange();
     else if (c == "purple")     _led.purple();
     else if (c == "blink_red") {
-        // We can simulate blinking using breathe mode but fast? 
-        // Our RGBLed class in Sprint 16 supports solid and breathe. 
-        // For blink we can just use red solid for now, or add blink to RGBLed.
-        // Let's use red() as fallback if no blink implemented.
+        // Fallback to solid red until non-blocking blink animation is added to RGBLed.
         _led.red();
     }
     else if (c == "rapid_flash_red") {

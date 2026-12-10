@@ -8,7 +8,7 @@ Real-time AI-powered IoT assistant that listens to speech, scores emotional esca
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-000000.svg?logo=next.js&logoColor=white)](frontend/package.json)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED.svg?logo=docker&logoColor=white)](docker-compose.yml)
 
-<!-- TODO (Phase 3): Add GitHub Actions CI status badge once the workflow is added and passing. -->
+<!-- Add GitHub Actions CI status badge here once the first CI workflow run passes on GitHub. -->
 
 ---
 
