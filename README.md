@@ -43,7 +43,7 @@ Being upfront about what works today versus what is still planned:
 - **Audio capture runs on the backend host microphone**: `POST /api/v1/interact` and `backend/run_voice_loop.py` capture audio from the host machine's microphone via `sounddevice` (`VoiceStream` + Silero VAD). **ESP32 I2S microphone capture (INMP441) and browser audio upload are not implemented yet.**
 - **Request/response execution is the active path**: Production traffic runs through `POST /api/v1/interact` (`AIService`). An event-driven continuous pipeline (`backend/app/experimental/stream_pipeline.py` + `EventBus`) exists as an experimental prototype and is **not wired into `main.py`**.
 - **Rule-based emotion scoring, not an ML classifier**: `HeuristicEmotionEngine` scores anger (1–5) using acoustic RMS volume, speaking rate (WPM), punctuation/casing, and an Indonesian/English lexicon — behind a pluggable `BaseEmotionEngine` interface so learned Speech Emotion Recognition (SER) models can be swapped in and benchmarked later.
-- **Upcoming engineering items (tracked in [ROADMAP.md](ROADMAP.md))**: Offline/mock audio and LLM modes for microphone-free and API-key-free evaluation, test suite alignment with recent async refactors, GitHub Actions CI, and an automated evaluation harness.
+- **Upcoming engineering items (tracked in [ROADMAP.md](ROADMAP.md))**: ESP32 I2S microphone capture, API authentication, and benchmarking learned SER models against the heuristic engine.
 
 ---
 
@@ -111,7 +111,7 @@ flowchart LR
 | **Provider-agnostic LLM protocol (`LLMProvider`) + OpenRouter** | `AIService` depends on the structural `LLMProvider` protocol (`app/llm/base.py`) rather than a vendor SDK. Routing through OpenRouter via `langchain-openai` allows swapping models via `OPENROUTER_MODEL` without code changes. |
 | **Unified MQTT action payload & fault isolation** | Instead of scattering per-peripheral MQTT calls inside AI code, `AIService` calls semantic methods on `MQTTService` (`app/services/mqtt_service.py`), which emits one `DeviceActionCommand` JSON payload to `emotion_guardian/device/action`. `_safe_publish()` catches broker errors so an offline broker or ESP32 never crashes the HTTP API. |
 | **PostgreSQL conversation memory + anti-repetition filtering** | Conversations, messages (`memories`), and `emotion_events` are stored in PostgreSQL via async SQLAlchemy repositories (`app/repositories/`). Before calling the LLM, `ConversationContextBuilder` (`app/llm/context.py`) injects the last 20 turns while filtering stale/duplicate boilerplate phrases so the model does not get stuck repeating canned responses. |
-| **LLM error handling & timeouts** | `OpenRouterService` configures explicit HTTP timeouts (`10.0s` total, `2.0s` connect) and maps provider errors to domain exceptions (`LLMRateLimitError` → HTTP `503`, `LLMError` → HTTP `500`) in `main.py` so rate limits (429) and client errors (400/401/403/404) fail fast instead of stalling requests. _(Note: transient retry behavior and async HTTP client wiring are scheduled for hardening in Phase 3.)_ |
+| **LLM error handling, retries & observability** | `OpenRouterService` uses an `httpx.AsyncClient` with explicit timeouts (`LLM_TIMEOUT_S=10.0`, `LLM_CONNECT_TIMEOUT_S=2.0`), retries transient network/5xx errors (`LLMTransientError`) up to 3 times via `tenacity` with exponential backoff, and fails fast on 429 rate limits (`LLMRateLimitError` → HTTP `503`) and 4xx client errors (`LLMError` → HTTP `500`). Each request logs latency breakdowns, token usage, and optional estimated USD cost when `LLM_PRICE_PER_1K_INPUT`/`LLM_PRICE_PER_1K_OUTPUT` are configured. |
 
 ---
 
@@ -134,39 +134,38 @@ flowchart LR
 ### Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) & Docker Compose
-- [OpenRouter API key](https://openrouter.ai/) _(TODO in Phase 3: offline mock LLM & mock audio mode so no API key or mic is needed to test)_
 - Node.js 20+ (to run the Next.js dashboard)
-- Python 3.12+ & [`uv`](https://docs.astral.sh/uv/) (for local backend dev / microphone capture)
+- Optional: [OpenRouter API key](https://openrouter.ai/) & Python 3.12+ / [`uv`](https://docs.astral.sh/uv/) (only needed for live microphone + live LLM mode; Docker quick start defaults to offline **MOCK MODE**)
 
-### 1. Run Infrastructure & Backend with Docker Compose
+### 1. Fast Demo with Docker Compose (No Microphone or API Key Needed)
 
 ```bash
 git clone https://github.com/KapalaBintang/Emotion-Guardian.git
 cd Emotion-Guardian
 
-# Create the Docker env file (set DATABASE_URL host to `postgres` and MQTT_HOST to `mosquitto`)
-cp backend/.env.example backend/.env.docker
-```
+# Copy the Docker env template (defaults to LLM_PROVIDER=mock and AUDIO_INPUT_MODE=mock)
+cp backend/.env.docker.example backend/.env.docker
 
-Edit `backend/.env.docker` and update:
-- `OPENROUTER_API_KEY=<your_key>`
-- `DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/emotion_guardian`
-- `MQTT_HOST=mosquitto`
-
-Start the stack (`emotion_guardian_api`, `postgres`, `mosquitto`):
-
-```bash
+# Start emotion_guardian_api, postgres, and mosquitto
 make up
 # or: docker compose up -d
 ```
 
 Verify the services:
-- **Health check**: `http://localhost:8000/health`
+- **Health check (shows `mock_mode` status)**: `http://localhost:8000/health`
 - **Interactive OpenAPI docs**: `http://localhost:8000/docs`
-- **PostgreSQL**: `localhost:5432`
+- **PostgreSQL**: `localhost:5432` (default user `DEFAULT_USER_ID` is auto-seeded on startup)
 - **Mosquitto MQTT**: `localhost:1883`
 
-> **Important note on Docker + microphone capture**: Because `POST /api/v1/interact` currently records from the host microphone via `sounddevice`, a headless Docker container without a passed-through audio device cannot record live audio yet. For live microphone testing today, run Postgres + Mosquitto in Docker and run the FastAPI backend locally on your host (below). Also ensure a user row matching `DEFAULT_USER_ID` exists in PostgreSQL (automatic seeding and mock audio/LLM modes are planned for Phase 3).
+Try an end-to-end mock interaction immediately (exercises real `HeuristicEmotionEngine`, `DecisionEngine`, PostgreSQL persistence, and MQTT publish without loading `torch` or `faster-whisper`):
+
+```bash
+curl -X POST http://localhost:8000/api/v1/interact \
+  -H "Content-Type: application/json" \
+  -d '{"duration": 3, "transcript": "This build keeps failing and I am annoyed!"}'
+```
+
+> **Note on Mock Mode**: `LLM_PROVIDER=mock` and `AUDIO_INPUT_MODE=mock` are **for demos and automated testing only**. When active, the backend logs a startup warning, exposes `"mock_mode": true` on `GET /health`, and displays a **MOCK MODE** badge in the dashboard navbar. To use real OpenRouter responses inside Docker, set `LLM_PROVIDER=openrouter` and `OPENROUTER_API_KEY` in `backend/.env.docker`. For live microphone capture via `sounddevice`, run the FastAPI backend locally on your host (below).
 
 ### 2. Local Backend Development (Recommended for Live Microphone)
 
@@ -225,14 +224,22 @@ All backend settings are typed via `pydantic-settings` in [backend/app/core/conf
 
 | Variable | Default | Description |
 |---|---|---|
+| `LLM_PROVIDER` | `openrouter` | `openrouter` or `mock` (offline demo/testing mode — no API key required) |
+| `AUDIO_INPUT_MODE` | `microphone` | `microphone` or `mock` (synthetic audio/transcripts — skips loading `torch`/`faster-whisper`) |
+| `PROMPT_VERSION` | `v1` | Prompt template subdirectory under `backend/app/prompts/` |
 | `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@localhost:5432/emotion_guardian` | Async PostgreSQL connection string |
-| `DEFAULT_USER_ID` | `00000000-0000-0000-0000-000000000001` | Fallback UUID used when `user_id` is omitted in `POST /api/v1/interact` |
-| `DEFAULT_USER_NAME` | `default` | Display name used by `run_voice_loop.py` when creating an initial user |
+| `DEFAULT_USER_ID` | `00000000-0000-0000-0000-000000000001` | Auto-seeded UUID used when `user_id` is omitted in `POST /api/v1/interact` |
+| `DEFAULT_USER_NAME` | `default` | Display name for the auto-seeded default user |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed CORS origins (or `*` for open local dev) |
-| `OPENROUTER_API_KEY` | _(required)_ | OpenRouter API key |
+| `OPENROUTER_API_KEY` | `""` | OpenRouter API key (required when `LLM_PROVIDER=openrouter`) |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter OpenAI-compatible base URL |
 | `OPENROUTER_MODEL` | `google/gemini-2.5-flash` | OpenRouter model identifier |
 | `LLM_TEMPERATURE` | `0.7` | LLM sampling temperature |
 | `LLM_MAX_TOKENS` | `60` | Maximum completion tokens (template sets `150`) |
+| `LLM_TIMEOUT_S` | `10.0` | Total HTTP request timeout (seconds) for OpenRouter calls |
+| `LLM_CONNECT_TIMEOUT_S` | `2.0` | Connection timeout (seconds) for OpenRouter calls |
+| `LLM_PRICE_PER_1K_INPUT` | `None` | Optional input token price (USD / 1K tokens) for per-request cost logging |
+| `LLM_PRICE_PER_1K_OUTPUT` | `None` | Optional output token price (USD / 1K tokens) for per-request cost logging |
 | `WHISPER_MODEL` | `tiny` | `faster-whisper` model size (`tiny`, `base`, `small`, etc.; template sets `base`) |
 | `WHISPER_DEVICE` | `cpu` | Inference device (`cpu` or `cuda`) |
 | `WHISPER_COMPUTE_TYPE` | `int8` | CTranslate2 quantization type (`int8`, `float16`, `float32`) |
@@ -256,7 +263,8 @@ All backend settings are typed via `pydantic-settings` in [backend/app/core/conf
 | `MQTT_QOS` | `1` | Default MQTT QoS level |
 | `MQTT_RETAIN` | `false` | Default MQTT retain flag |
 | `LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
-| `ENABLE_STREAM_MODE` | `false` | Experimental `StreamPipeline` config flag (not yet wired into `main.py`) |
+| `LOG_FORMAT` | `text` | Log output format (`text` or `json` for structured JSON lines) |
+| `ENABLE_STREAM_MODE` | `false` | Experimental `StreamPipeline` config flag (not wired into `main.py`) |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -268,16 +276,22 @@ All backend settings are typed via `pydantic-settings` in [backend/app/core/conf
 
 ---
 
-## Testing
+## Testing & Evaluation
 
-The backend test suite lives in `backend/tests/` (`pytest`, `pytest-asyncio`, `pytest-mock`, `pytest-cov`):
+All backend tests mock external I/O (microphone, Silero VAD, Whisper, OpenRouter, PostgreSQL, MQTT) so they run offline with no API key or hardware required:
 
 ```bash
 cd backend
-uv run pytest
+uv run pytest -v
+uvx ruff check app main.py tests ../evals
 ```
 
-> **TODO (Phase 3)**: Parts of `backend/tests/` still target older synchronous signatures (`AIService`, `OpenRouterService`, `AudioRecorder`, and legacy MQTT models) and are scheduled to be updated and verified under GitHub Actions CI in Phase 3. No coverage numbers are claimed here until the updated suite passes cleanly.
+To run the offline heuristic emotion-escalation evaluation harness (and optional `--live-llm` response safety checks), see [evals/README.md](evals/README.md):
+
+```bash
+cd backend
+uv run python ../evals/run_eval.py
+```
 
 ---
 
