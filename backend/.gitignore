@@ -6,7 +6,21 @@ dist/
 wheels/
 *.egg-info
 
-# Virtual environments
-.venv
-.env.docker
+# Virtual environments & caches
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environment files
 .env
+.env.*
+!.env.example
+!.env.docker.example
+
+# Audio recordings & test outputs
+*.wav
+tests_output.txt

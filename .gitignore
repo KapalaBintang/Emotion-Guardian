@@ -1,14 +1,57 @@
-# Environment files
+# Environment files (only *.example templates are tracked)
 .env
 .env.*
 !.env.example
+!.env.docker.example
 
-# Coverage and caches
-.coverage
+# Firmware local secrets & generated build files
+firmware/src/config/secrets.h
+firmware/compile_commands.json
+firmware/.pio/
+
+# Mosquitto runtime data, logs, and password files
+mosquitto/data/
+mosquitto/log/
+mosquitto/config/passwd
+mosquitto/config/*.pw
+
+# Database dumps & local DB files
+*.sql
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+
+# Audio recordings (never commit personal voice recordings)
+*.wav
+*.mp3
+
+# Python caches, build artifacts & coverage
 __pycache__/
-*.pyc
-
-# Virtual environments
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
 .venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+tests_output.txt
+
+# Frontend build artifacts & dependencies
 node_modules/
 .next/
+out/
+*.tsbuildinfo
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/*.json
+!.vscode/extensions.json
+.idea/

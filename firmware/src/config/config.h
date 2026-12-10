@@ -1,26 +1,35 @@
 #pragma once
 
+#include <stdint.h>
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#warning "secrets.h not found — building with placeholder credentials from secrets.h.example"
+#include "secrets.h.example"
+#endif
+
 // ============================================================
 //  Emotion Guardian — Central Configuration
 //  All compile-time constants live here.
-//  Never scatter magic strings or numbers across source files.
+//  WiFi and MQTT credentials are loaded from secrets.h (gitignored).
 // ============================================================
 
 namespace Config {
 
 // ── Network ──────────────────────────────────────────────────────────────────
-constexpr const char* WIFI_SSID     = "Infinix NOTE 40 Pro 5G";
-constexpr const char* WIFI_PASSWORD = "awok8kali";
+constexpr const char* WIFI_SSID     = Secrets::WIFI_SSID;
+constexpr const char* WIFI_PASSWORD = Secrets::WIFI_PASSWORD;
 
 // WiFi reconnect back-off (ms)
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 constexpr uint32_t WIFI_RECONNECT_DELAY_MS = 3000;
 
 // ── MQTT ─────────────────────────────────────────────────────────────────────
-constexpr const char* MQTT_HOST     = "10.168.77.180";   // broker IP / hostname
-constexpr uint16_t   MQTT_PORT     = 1883;
-constexpr const char* MQTT_USERNAME = "";                 // leave empty if none
-constexpr const char* MQTT_PASSWORD = "";
+constexpr const char* MQTT_HOST     = Secrets::MQTT_HOST;
+constexpr uint16_t    MQTT_PORT     = Secrets::MQTT_PORT;
+constexpr const char* MQTT_USERNAME = Secrets::MQTT_USERNAME;
+constexpr const char* MQTT_PASSWORD = Secrets::MQTT_PASSWORD;
 
 constexpr uint16_t   MQTT_KEEPALIVE_S       = 60;
 constexpr uint32_t   MQTT_RECONNECT_DELAY_MS = 3000;
