@@ -60,7 +60,7 @@ def advance_time_and_run(det, time_step, has_speech, iterations=1):
         time.perf_counter = original_perf_counter
 
 
-def test_no_speech(detector, monkeypatch):
+def test_no_speech(detector, monkeypatch, tmp_path):
     """
     Test that the detector times out if no speech is detected.
     """
@@ -75,14 +75,14 @@ def test_no_speech(detector, monkeypatch):
     
     detector.vad.detect_chunk.return_value = False
     
-    metrics = detector.record("dummy.wav")
+    metrics = detector.record(tmp_path / "no_speech.wav")
     
     assert detector.state_machine.state == RecordingState.COMPLETED
     assert metrics["Recording duration"] == 0
     assert metrics["Speech duration"] == 0
 
 
-def test_short_sentence(detector, monkeypatch):
+def test_short_sentence(detector, monkeypatch, tmp_path):
     """
     Test that a short sentence followed by silence triggers an endpoint.
     """
@@ -108,14 +108,14 @@ def test_short_sentence(detector, monkeypatch):
             
     detector.vad.detect_chunk.side_effect = mock_detect_chunk
     
-    metrics = detector.record("dummy.wav")
+    metrics = detector.record(tmp_path / "short.wav")
     
     assert detector.state_machine.state == RecordingState.COMPLETED
     assert metrics["Recording duration"] > 0
     assert metrics["Speech duration"] > 0
 
 
-def test_pause_shorter_than_threshold(detector, monkeypatch):
+def test_pause_shorter_than_threshold(detector, monkeypatch, tmp_path):
     """
     Test that a short pause does not trigger endpoint.
     """
@@ -134,13 +134,13 @@ def test_pause_shorter_than_threshold(detector, monkeypatch):
     monkeypatch.setattr(time, "perf_counter", mock_perf_counter)
     detector.vad.detect_chunk.side_effect = lambda *a, **kw: next(vad_iter, False)
     
-    metrics = detector.record("dummy.wav")
+    metrics = detector.record(tmp_path / "short_pause.wav")
     
     assert metrics["Recording duration"] > 0
     assert metrics["Silence duration"] > 0
     assert metrics["Speech duration"] > 0
 
-def test_pause_longer_than_threshold(detector, monkeypatch):
+def test_pause_longer_than_threshold(detector, monkeypatch, tmp_path):
     """
     Test that a long pause triggers endpoint.
     """
@@ -159,12 +159,12 @@ def test_pause_longer_than_threshold(detector, monkeypatch):
     monkeypatch.setattr(time, "perf_counter", mock_perf_counter)
     detector.vad.detect_chunk.side_effect = lambda *a, **kw: next(vad_iter, False)
     
-    metrics = detector.record("dummy.wav")
+    metrics = detector.record(tmp_path / "long_pause.wav")
     
     assert metrics["Recording duration"] > 0
     assert metrics["Silence duration"] == 0 # no *resumed* silence, only the ending silence
 
-def test_max_recording_length(detector, monkeypatch):
+def test_max_recording_length(detector, monkeypatch, tmp_path):
     """
     Test that recording stops when max length is reached.
     """
@@ -183,7 +183,7 @@ def test_max_recording_length(detector, monkeypatch):
     monkeypatch.setattr(time, "perf_counter", mock_perf_counter)
     detector.vad.detect_chunk.side_effect = lambda *a, **kw: next(vad_iter, True)
     
-    metrics = detector.record("dummy.wav")
+    metrics = detector.record(tmp_path / "max_len.wav")
     
     # Wait, the threshold is 5s for MockSettings. max length check will trigger.
     assert metrics["Recording duration"] >= 4.9

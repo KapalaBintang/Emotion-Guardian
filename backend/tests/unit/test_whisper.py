@@ -16,7 +16,9 @@ class TestWhisperService:
         assert service._model is None
         mock_cls.assert_not_called()
 
-    def test_transcribe_lazy_loads_model(self, mocker, mock_settings):
+    def test_transcribe_lazy_loads_model_with_configured_settings(
+        self, mocker, mock_settings, real_wav_file
+    ):
         mock_cls = mocker.patch("app.audio.whisper.WhisperModel")
         mock_instance = mock_cls.return_value
         mock_info = mocker.MagicMock(language="en")
@@ -24,12 +26,19 @@ class TestWhisperService:
         mock_instance.transcribe.return_value = ([mock_seg], mock_info)
 
         service = WhisperService()
-        service.transcribe("dummy.wav")
+        service.transcribe(real_wav_file)
 
-        mock_cls.assert_called_once_with("base", device="auto", compute_type="default")
+        mock_cls.assert_called_once_with(
+            "base",
+            device="auto",
+            compute_type="default",
+            cpu_threads=4,
+            num_workers=2,
+        )
         assert service._model is not None
 
-    def test_transcribe_returns_correct_result(self, mocker, mock_settings):
+    def test_transcribe_passes_configured_language(self, mocker, mock_settings, real_wav_file):
+        mock_settings.whisper_language = "id"
         mock_cls = mocker.patch("app.audio.whisper.WhisperModel")
         mock_instance = mock_cls.return_value
         mock_info = mocker.MagicMock(language="id")
@@ -37,13 +46,13 @@ class TestWhisperService:
         mock_instance.transcribe.return_value = ([mock_seg], mock_info)
 
         service = WhisperService()
-        result = service.transcribe("dummy.wav")
+        result = service.transcribe(real_wav_file)
 
         assert result.text == "Saya sangat marah"
         assert result.language == "id"
-        assert result.processing_time >= 0.0
+        assert mock_instance.transcribe.call_args.kwargs["language"] == "id"
 
-    def test_transcribe_joins_multiple_segments(self, mocker, mock_settings):
+    def test_transcribe_joins_multiple_segments(self, mocker, mock_settings, real_wav_file):
         mock_cls = mocker.patch("app.audio.whisper.WhisperModel")
         mock_instance = mock_cls.return_value
         mock_info = mocker.MagicMock(language="en")
@@ -51,35 +60,34 @@ class TestWhisperService:
         mock_instance.transcribe.return_value = (segs, mock_info)
 
         service = WhisperService()
-        result = service.transcribe("dummy.wav")
+        result = service.transcribe(real_wav_file)
 
         assert result.text == "Hello world"
 
-    def test_transcribe_model_load_failure(self, mocker, mock_settings):
+    def test_transcribe_model_load_failure(self, mocker, mock_settings, real_wav_file):
         mocker.patch("app.audio.whisper.WhisperModel", side_effect=Exception("OOM"))
 
         service = WhisperService()
         with pytest.raises(WhisperError, match="Failed to load Whisper model"):
-            service.transcribe("dummy.wav")
+            service.transcribe(real_wav_file)
 
-    def test_transcribe_inference_failure(self, mocker, mock_settings):
+    def test_transcribe_inference_failure(self, mocker, mock_settings, real_wav_file):
         mock_cls = mocker.patch("app.audio.whisper.WhisperModel")
         mock_instance = mock_cls.return_value
         mock_instance.transcribe.side_effect = RuntimeError("CUDA error")
 
         service = WhisperService()
         with pytest.raises(WhisperError, match="Transcription failed"):
-            service.transcribe("dummy.wav")
+            service.transcribe(real_wav_file)
 
-    def test_model_cached_after_first_load(self, mocker, mock_settings):
-        """Model should only be loaded once across multiple transcribe() calls."""
+    def test_model_cached_after_first_load(self, mocker, mock_settings, real_wav_file):
         mock_cls = mocker.patch("app.audio.whisper.WhisperModel")
         mock_instance = mock_cls.return_value
         mock_info = mocker.MagicMock(language="en")
         mock_instance.transcribe.return_value = ([mocker.MagicMock(text="hi")], mock_info)
 
         service = WhisperService()
-        service.transcribe("a.wav")
-        service.transcribe("b.wav")
+        service.transcribe(real_wav_file)
+        service.transcribe(real_wav_file)
 
-        mock_cls.assert_called_once()  # Only instantiated once
+        mock_cls.assert_called_once()
