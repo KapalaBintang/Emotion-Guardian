@@ -122,9 +122,9 @@ class OpenRouterService(LLMProvider):
             response = await self._llm.ainvoke(messages)
             t_provider = (perf_counter() - t0) * 1000
 
-            # 3. Response parsing
+            # 3. Response parsing & sanitization
             t0 = perf_counter()
-            response_text = response.content.strip()
+            response_text = response.content.replace("*", "").strip()
             token_usage = response.response_metadata.get("token_usage", {})
             t_parse = (perf_counter() - t0) * 1000
 
