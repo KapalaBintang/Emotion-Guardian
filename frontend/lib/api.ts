@@ -1,6 +1,10 @@
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+const DEFAULT_USER_ID =
+  process.env.NEXT_PUBLIC_DEFAULT_USER_ID ||
+  "00000000-0000-0000-0000-000000000001";
+
 export interface DashboardStats {
   total_interactions: number;
   calm_score: number;
@@ -87,7 +91,7 @@ export async function fetchDeviceStatus(): Promise<DeviceStatus | null> {
 
 export async function triggerInteract(
   duration: number = 5,
-  userId: string = "1be481c6-b6c9-450b-870e-cf03fba9123f"
+  userId: string = DEFAULT_USER_ID
 ): Promise<{ status: string; data?: InteractionResponseData; detail?: string }> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/interact`, {

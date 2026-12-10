@@ -224,7 +224,11 @@ export default function Home() {
               emotion={currentEmotion}
               message={currentMessage}
               mqttConnected={device?.mqtt_connected ?? false}
-              brokerHost={device?.broker_host ?? "10.168.77.180"}
+              brokerHost={
+                device?.broker_host ??
+                process.env.NEXT_PUBLIC_MQTT_BROKER_HOST ??
+                "localhost"
+              }
             />
           </div>
         </section>

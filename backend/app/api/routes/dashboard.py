@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.models.emotion_event import EmotionEvent
 from app.models.memory import Memory
 from app.mqtt.client import MQTTClient
+from app.mqtt.topics import MQTTTopic
 from app.schemas.dashboard import DashboardStats, InteractionHistoryItem, DeviceStatus
 
 router = APIRouter()
@@ -127,6 +128,6 @@ async def get_device_status(db: AsyncSession = Depends(get_db)) -> DeviceStatus:
     return DeviceStatus(
         mqtt_connected=is_connected,
         broker_host=settings.mqtt_host,
-        action_topic="emotion_guardian/device/action",
+        action_topic=MQTTTopic.CMD_ACTION.value,
         last_device_level=last_level,
     )

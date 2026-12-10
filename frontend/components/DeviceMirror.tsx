@@ -16,7 +16,7 @@ export const DeviceMirror: React.FC<DeviceMirrorProps> = ({
   emotion = "neutral",
   message = "Guardian stands by ready to assist.",
   mqttConnected = true,
-  brokerHost = "10.168.77.180",
+  brokerHost = "localhost",
 }) => {
   const getTftState = (lvl: number) => {
     switch (lvl) {

@@ -131,7 +131,7 @@ class AIService:
                     processing_time=time.time() - start_time,
                 )
 
-            print(f"Transcript: {transcript_text}")
+            logger.debug(f"Transcript: {transcript_text}")
             # Step 4: Emotion Engine
             step = perf_counter()
             emotion_result = self.emotion_engine.analyze(

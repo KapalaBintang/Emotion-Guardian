@@ -1,11 +1,11 @@
-r"""
+"""
 Emotion Guardian — Hands-Free Continuous Voice Listener
 Allows continuous, interactive voice conversations with the AI without
 manually triggering HTTP requests in Swagger or Postman.
 
 Usage:
-    cd "d:\AI Companion\backend"
-    .venv\Scripts\python run_voice_loop.py
+    cd backend
+    uv run python run_voice_loop.py
 """
 import asyncio
 import logging
@@ -39,12 +39,13 @@ logger.setLevel(logging.INFO)
 
 async def get_or_create_user(session) -> uuid.UUID:
     """Retrieve existing user or create a default one for memory persistence."""
+    settings = get_settings()
     res = await session.execute(select(User).limit(1))
     user = res.scalars().first()
     if user:
         return user.id
-    
-    new_user = User(name="Aziz")
+
+    new_user = User(id=settings.default_user_id, name=settings.default_user_name)
     session.add(new_user)
     await session.commit()
     await session.refresh(new_user)

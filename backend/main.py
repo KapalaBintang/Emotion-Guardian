@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import health, interaction, dashboard
 from app.audio.exceptions import AudioError
+from app.core.config import get_settings
 from app.emotion.exceptions import EmotionDetectionError
 from app.llm.exceptions import LLMError, LLMRateLimitError
 from app.mqtt.client import MQTTClient
@@ -40,10 +41,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_settings = get_settings()
+_cors_origins = _settings.cors_origins_list
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials=_cors_origins != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )

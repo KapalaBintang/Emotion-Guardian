@@ -26,21 +26,23 @@ class WhisperService:
         self.model_name: str = settings.whisper_model
         self.device: str = settings.whisper_device
         self.compute_type: str = settings.whisper_compute_type
+        self.language: str | None = settings.whisper_language
+        self.cpu_threads: int = settings.whisper_cpu_threads
+        self.num_workers: int = settings.whisper_num_workers
 
     @property
     def model(self) -> WhisperModel:
         """Lazy-loads and returns the Whisper model, caching it after first load."""
         if self._model is None:
             try:
-             
                 logger.info(f"Loading Whisper model '{self.model_name}'...")
                 start = time.perf_counter()
                 self._model = WhisperModel(
                     self.model_name,
                     device=self.device,
                     compute_type=self.compute_type,
-                    cpu_threads=4,
-                    num_workers=2
+                    cpu_threads=self.cpu_threads,
+                    num_workers=self.num_workers,
                 )
                 end = time.perf_counter()
                 logger.info(f"Whisper model loaded successfully in {end - start:.2f} seconds.")
@@ -71,7 +73,7 @@ class WhisperService:
             segments, info = self.model.transcribe(
                 str(audio_path),
                 beam_size=1,
-                language="id",
+                language=self.language,
                 vad_filter=True,
                 condition_on_previous_text=False,
             )
@@ -79,11 +81,6 @@ class WhisperService:
             # segments is a generator — must iterate to perform transcription
             full_text = " ".join(seg.text.strip() for seg in segments).strip()
             processing_time = time.time() - start_time
-
-            # logger.info(
-            #     f"Transcription completed in {processing_time:.2f}s. "
-            #     f"Language: {info.language}"
-            # )
 
             return TranscriptionResult(
                 text=full_text,
