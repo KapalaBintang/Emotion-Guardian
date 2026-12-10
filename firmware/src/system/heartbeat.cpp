@@ -1,7 +1,7 @@
 #include "heartbeat.h"
 #include "logger.h"
-#include "../utils/json_parser.h"
 #include "../config/config.h"
+#include <ArduinoJson.h>
 
 static const char* TAG = "Heartbeat";
 
@@ -20,16 +20,15 @@ void HeartbeatService::loop(bool wifiOk, bool mqttOk) {
     _lastPublishMs = now;
 
     JsonDocument doc;
-    JsonParser::buildHeartbeat(
-        doc,
-        _deviceId,
-        wifiOk,
-        mqttOk,
-        now,
-        ESP.getFreeHeap()
-    );
+    doc["device_id"] = _deviceId;
+    doc["status"]    = (wifiOk && mqttOk) ? "online" : "degraded";
+    doc["wifi"]      = wifiOk;
+    doc["mqtt"]      = mqttOk;
+    doc["uptime_ms"] = now;
+    doc["free_heap"] = ESP.getFreeHeap();
 
-    String payload = JsonParser::serialize(doc);
+    String payload;
+    serializeJson(doc, payload);
     _publish(Config::TOPIC_HEARTBEAT, payload);
     LOG_INFO(TAG, "Published heartbeat");
 }

@@ -5,32 +5,6 @@ from pydantic import BaseModel, Field
 
 # ── Commands (Backend -> Device) ──────────────────────────────────────────────
 
-class LEDCommand(BaseModel):
-    """Command to control the RGB LED ring or individual LEDs."""
-    color: str = Field(..., description="Hex color code or predefined name (e.g., 'red', '#FF0000')")
-    pattern: Literal["solid", "blink", "pulse", "spin"] = "solid"
-    brightness: int = Field(255, ge=0, le=255)
-    duration_ms: int | None = Field(None, description="Duration in ms to show the pattern, None for infinite")
-
-
-class ServoCommand(BaseModel):
-    """Command to control the servo mechanism."""
-    action: Literal["warning_shake", "calm_nod", "center", "look_left", "look_right"] = Field(...)
-    speed: int = Field(50, ge=1, le=100)
-
-
-class OLEDCommand(BaseModel):
-    """Command to control the OLED display."""
-    text: str = Field(..., max_length=128)
-    icon: str | None = Field(None, description="Optional icon name to display next to text")
-
-
-class SpeakerCommand(BaseModel):
-    """Command to play audio from the device speaker."""
-    action: Literal["play_url", "play_local", "stop", "volume"] = Field(...)
-    payload: str = Field(..., description="URL, local filename, or volume level")
-
-
 class SystemCommand(BaseModel):
     """Command to trigger system-level actions on the device."""
     action: Literal["reboot", "update_firmware", "deep_sleep", "ping"] = Field(...)
