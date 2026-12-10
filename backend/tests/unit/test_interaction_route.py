@@ -121,3 +121,44 @@ class TestInteractionRoute:
         response = client.post("/api/v1/interact", json={"duration": 3})
         assert response.status_code == 200
         assert response.json()["data"]["decision"]["system_action"] == "block_llm"
+
+    def test_transcript_override_rejected_when_not_in_mock_mode(
+        self, mocker, client, mock_ai_service
+    ):
+        mock_settings = MagicMock(
+            audio_input_mode="microphone",
+            default_user_id=get_settings().default_user_id,
+        )
+        mocker.patch("app.api.routes.interaction.get_settings", return_value=mock_settings)
+
+        response = client.post(
+            "/api/v1/interact",
+            json={"duration": 3, "transcript": "Injected text"},
+        )
+
+        assert response.status_code == 400
+        assert "AUDIO_INPUT_MODE=mock" in response.json()["detail"]
+        mock_ai_service.process_interaction.assert_not_awaited()
+
+    def test_transcript_override_allowed_in_mock_mode(
+        self, mocker, client, mock_ai_service, mock_memory_service
+    ):
+        uid = get_settings().default_user_id
+        mock_settings = MagicMock(
+            audio_input_mode="mock",
+            default_user_id=uid,
+        )
+        mocker.patch("app.api.routes.interaction.get_settings", return_value=mock_settings)
+
+        response = client.post(
+            "/api/v1/interact",
+            json={"duration": 3, "transcript": "Mock utterance"},
+        )
+
+        assert response.status_code == 200
+        mock_ai_service.process_interaction.assert_awaited_once_with(
+            duration=3,
+            user_id=uid,
+            memory_service=mock_memory_service,
+            mock_transcript="Mock utterance",
+        )

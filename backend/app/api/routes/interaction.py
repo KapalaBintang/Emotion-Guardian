@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_ai_service, get_memory_service
 from app.core.config import get_settings
@@ -31,7 +31,12 @@ async def process_interaction(
     logger.info(f"POST /interact — duration={request.duration}s, user_id={request.user_id}")
 
     settings = get_settings()
-    if request.transcript is not None and settings.audio_input_mode == "mock":
+    if request.transcript is not None:
+        if settings.audio_input_mode != "mock":
+            raise HTTPException(
+                status_code=400,
+                detail="The 'transcript' override is only allowed when AUDIO_INPUT_MODE=mock.",
+            )
         result = await ai_service.process_interaction(
             duration=request.duration,
             user_id=request.user_id,
