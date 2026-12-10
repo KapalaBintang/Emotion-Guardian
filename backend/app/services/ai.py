@@ -1,8 +1,9 @@
 import logging
-import os
+import tempfile
 import time
 import uuid
 from pathlib import Path
+from time import perf_counter
 
 from fastapi import HTTPException
 
@@ -15,8 +16,6 @@ from app.schemas.pipeline import PipelineResult
 from app.services.decision import DecisionEngine
 from app.services.memory import MemoryService
 from app.services.mqtt_service import MQTTService
-
-from time import perf_counter
 
 logger = logging.getLogger(__name__)
 
@@ -58,34 +57,36 @@ class AIService:
         duration: int,
         user_id: uuid.UUID,
         memory_service: MemoryService,
-        temp_audio_path: str | Path = "temp_interaction.wav",
+        temp_audio_path: str | Path | None = None,
     ) -> PipelineResult:
         """
         Executes the full AI pipeline end-to-end.
 
         Steps:
-            1. Record audio from the microphone.
+            1. Record audio from the microphone into a unique temporary WAV file.
             2. Detect speech (short-circuits and returns early if silent).
             3. Transcribe audio (short-circuits if empty transcript).
             4. Detect emotion level.
-            5. Generate a calming LLM response.
+            5. Evaluate deterministic DecisionEngine rules.
+            6. Generate a calming LLM response (unless blocked at Level 5).
 
-        The temporary audio file is always deleted after the pipeline finishes,
-        regardless of success or early-exit.
-
-        Args:
-            duration (int): Duration of the recording in seconds.
-            temp_audio_path (str | Path): Path for the temporary WAV file.
-
-        Returns:
-            PipelineResult: Unified result with transcript, emotion, and AI response.
-
-        Raises:
-            Any exception raised by the underlying services is propagated.
+        The temporary audio file is always deleted in a finally block,
+        regardless of success, early-exit, or exception.
         """
-        temp_audio_path = Path(temp_audio_path)
+        if temp_audio_path is None:
+            with tempfile.NamedTemporaryFile(
+                prefix="emotion_guardian_", suffix=".wav", delete=False
+            ) as tmp_file:
+                resolved_audio_path = Path(tmp_file.name)
+        else:
+            resolved_audio_path = Path(temp_audio_path)
+
         start_time = time.time()
-        logger.info(f"Starting AI pipeline interaction (duration: {duration}s)")
+        logger.info(
+            "pipeline_start duration_s=%s user_id=%s",
+            duration,
+            user_id,
+        )
 
         pipeline_start = perf_counter()
 
@@ -100,10 +101,8 @@ class AIService:
             conversation = await memory_service.get_active_conversation(user_id)
 
             # Step 1 & 2: Streaming Endpoint Detection (Records and performs VAD simultaneously)
-            step = perf_counter()
-
             endpoint_metrics = self.endpoint_detector.record(
-                output_path=temp_audio_path,
+                output_path=resolved_audio_path,
             )
             
             # Merge metrics
@@ -120,7 +119,7 @@ class AIService:
 
             # Step 3: Whisper — short-circuit on empty transcript
             step = perf_counter()
-            transcript_result = self.whisper.transcribe(temp_audio_path)
+            transcript_result = self.whisper.transcribe(resolved_audio_path)
             timings["Whisper"] = perf_counter() - step
             transcript_text = transcript_result.text
             if not transcript_text:
@@ -135,7 +134,7 @@ class AIService:
             # Step 4: Emotion Engine
             step = perf_counter()
             emotion_result = self.emotion_engine.analyze(
-                audio_path=temp_audio_path,
+                audio_path=resolved_audio_path,
                 transcript=transcript_text,
                 duration=endpoint_metrics.get("Recording duration", duration),
             )
@@ -240,7 +239,10 @@ class AIService:
             raise
 
         finally:
-            # Always clean up the temp file, regardless of success or failure
-            if temp_audio_path.exists():
-                temp_audio_path.unlink()
-                logger.debug(f"Temporary audio file removed: {temp_audio_path}")
+            # Always clean up the temp file, regardless of success, early-exit, or failure
+            try:
+                if resolved_audio_path.exists():
+                    resolved_audio_path.unlink()
+                    logger.debug(f"Temporary audio file removed: {resolved_audio_path}")
+            except OSError as cleanup_err:
+                logger.warning(f"Failed to remove temporary audio file {resolved_audio_path}: {cleanup_err}")

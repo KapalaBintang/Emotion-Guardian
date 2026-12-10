@@ -25,9 +25,14 @@ class Settings(BaseSettings):
 
     # LLM — OpenRouter
     openrouter_api_key: str
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = "google/gemini-2.5-flash"
     llm_temperature: float = 0.7
     llm_max_tokens: int = 60
+    llm_timeout_s: float = 10.0
+    llm_connect_timeout_s: float = 2.0
+    llm_price_per_1k_input: float | None = None
+    llm_price_per_1k_output: float | None = None
 
     # Whisper STT
     whisper_model: str = "tiny"
