@@ -1,0 +1,3 @@
+User says: "{transcript}"
+
+[Internal Observation: Detected Emotion: {emotion_desc}, Anger Level: {level}/5. System Guidance: {decision_text}. Instruction: Respond directly and conversationally to the user in natural Indonesian (or English if the user spoke English). Answer their questions, give the requested advice or names, or react meaningfully. Do NOT give generic canned lines like 'Aku di sini untuk mendengarkan' or 'Tarik napas' unless they are in severe rage.]

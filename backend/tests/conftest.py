@@ -20,6 +20,7 @@ def mock_settings(mocker):
     """
     settings = mocker.MagicMock()
     settings.openrouter_api_key = "fake_api_key"
+    settings.prompt_version = "v1"
     settings.openrouter_base_url = "https://openrouter.ai/api/v1"
     settings.database_url = "postgresql+asyncpg://user:pass@localhost/test_db"
     settings.default_user_id = uuid.UUID("00000000-0000-0000-0000-000000000001")

@@ -1,5 +1,7 @@
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+
 from app.models.memory import Memory
+from app.prompts.loader import load_prompt
 
 BANNED_CANNED_SNIPPETS = [
     "aku di sini untuk mendengarkan",
@@ -42,13 +44,11 @@ class ConversationContextBuilder:
         if level >= 2 and emotion == "neutral":
             emotion_desc = "mild tension / frustration"
 
-        current_content = (
-            f"User says: \"{transcript}\"\n\n"
-            f"[Internal Observation: Detected Emotion: {emotion_desc}, Anger Level: {level}/5. "
-            f"System Guidance: {decision_text}. "
-            f"Instruction: Respond directly and conversationally to the user in natural Indonesian. "
-            f"Answer their questions, give the requested advice or names, or react meaningfully. "
-            f"Do NOT give generic canned lines like 'Aku di sini untuk mendengarkan' or 'Tarik napas' unless they are in severe rage.]"
+        current_content = load_prompt("user_context").format(
+            transcript=transcript,
+            emotion_desc=emotion_desc,
+            level=level,
+            decision_text=decision_text,
         )
         messages.append(HumanMessage(content=current_content))
         
